@@ -2,6 +2,21 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-20 (later)
+- [decision] Projector driven by PC over HDMI, Luckfox stays camera. Why: exact pixels, no sync guessing.
+- [decision] Rejected: AirPlay/Miracast (no sender on board, video compression, ~1s jitter).
+- [decision] Rejected: USB webcam VID 1B3F:1167. Exposure set accepted then IGNORED (DSHOW + MSMF), AWB fixed on, raw only 720p YUYV.
+- [decision] ESP32-CAM (OV2640) possible later as 2nd view. 8-bit, wifi slow. Not primary.
+- [code] luckfox.py, projector.py, patterns.py, scan.py, decode.py, selftest.py.
+- [code] Patterns: white, black, Gray full-res +inverse, 4-step phase period 16. Both axes. 52 frames at 1280x720.
+- [code] Decode on raw Bayer mosaic, no demosaic. Inverse compare + atan2 cancel per-pixel filter gain.
+- [hw] selftest: rms err 0.018 px (gamma 1.0), 0.027 px (gamma 2.2), max 0.2 px, 97% valid. Gamma LUT not needed yet.
+- [hw] projector window pixel-exact: screenshot diff 0 px on 1920x1080 monitor incl 1-px gray0 stripes.
+- [hw] grab() streams v4l2-ctl stdout over SSH: 0.82 s/frame steady. ~50 s per 52-pattern scan.
+- [hw] Board load avg ~10 is ~10 idle D-state rockit kthreads (vlog, venc, vpss...). CPU ~80% idle. Harmless.
+- [todo] First real scan when projector on HDMI. Check projector native res = Windows mode.
+- [todo] Calibration: camera + projector intrinsics + stereo extrinsics. Then triangulate.
+
 ## 2026-11-20
 - [hw] Board up over USB-C: RNDIS + ADB. Board 172.32.0.93, PC set to 172.32.0.100/16 on "Ethernet 2".
 - [hw] Default creds root/luckfox still set. Change later.

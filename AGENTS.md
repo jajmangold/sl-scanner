@@ -43,7 +43,21 @@ Later: Z axis (500mm rail, 1610 screw, S57B FOC) + turntable.
 DLP projector: exposure = whole multiple of its frame period or you get bands.
 60 Hz -> 680 lines = 16.7 ms.
 
+## ARCHITECTURE
+PC drives projector over HDMI (2nd monitor, full-screen window).
+PC asks Luckfox for a RAW frame per pattern over SSH. PC decodes.
+Why: HDMI = exact pixels + PC knows what is shown. No slideshow, no sync guessing.
+
 ## LAYOUT
-- `board/grab.sh` - runs on Luckfox. Lock exposure, grab N raw frames.
+- `board/grab.sh` - runs on Luckfox. Lock exposure, grab N raw frames. Manual use.
 - `host/rawio.py` - unpack packed 10-bit, Bayer planes.
-- `host/grab.py` - SSH to board, run grab, pull + unpack.
+- `host/luckfox.py` - SSH client. setup() kills rkipc + locks exp/gain. grab() streams 1 frame.
+- `host/projector.py` - full-screen window on monitor N. DPI-aware. Run it to list monitors.
+- `host/patterns.py` - Gray code (normal+inverse) + N-step phase, both axes.
+- `host/scan.py` - project + grab every pattern -> scans/<time>/*.npy + meta.json.
+- `host/decode.py` - scan dir -> camera px -> projector px maps (decoded.npz).
+- `host/selftest.py` - synthetic end-to-end decode check. No hardware.
+- `host/grab.py` - quick one-off grab.
+
+## RUN
+`python host/projector.py` (find N) -> `python host/scan.py --monitor N` -> `python host/decode.py scans/<dir>`
