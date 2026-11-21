@@ -2,6 +2,20 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-21
+- [decision] Purpose = metrology for the WEN 33013 (X2D) mill: QA coupons + reverse-engineering removed parts. Agent loop edits wen33013.toml compensation only.
+- [decision] Scan envelope 120 dia x 80 mm. No Z rail (500 mm 1610 overkill + back-drives). Turntable + arc arm instead.
+- [decision] Rejected delta: platform stays level, translation adds little view coverage.
+- [decision] Projector = Xorytin mini, native 720p LCD, 0.4 kg. Auto keystone MUST be off. Focus via close-up lens.
+- [hw] Close-up: Acouto 0.35x fisheye 49 mm, rear macro element "50 mm" -> likely +12..+20, too strong for 120 FOV. [todo] measure WD + image width with it on the projector.
+- [code] cad/: params.py, build.py (5 checks), render.py, gt2.py (copied from wen33013-x-drive).
+- [fix] build caught: tower overlapped outrigger; hub plate 1 mm from arm motor pulley face (AXIAL_GAP 3->4); 280 mm TT belt put motor pulley under plate edge (-> 300 mm, gap 10.15).
+- [fix] headless-saved Part::Feature opens HIDDEN in the GUI. build.py sets Visibility=True.
+- [hw] build PASS: sweep 5..90 deg min gap 4.00 mm; cones clear; head 0.80 kg, 1.42 N.m max at 8 deg -> 0.356 N.m at motor, 2.8x on an ASSUMED 1.0 N.m S57B.
+- [hw] envelope over sweep X393 x Y349 x Z400. 94 um projector px on the part at FOV 120.
+- [todo] Measure: projector W/H/D + lens offset, WD, FOV_W, camera + Luckfox boards, S57B torque.
+- [todo] Not yet modelled: belts, bolt holes, feet, cable path, arm home/hard stops, TT motor mount.
+
 ## 2026-11-20 (later)
 - [decision] Projector driven by PC over HDMI, Luckfox stays camera. Why: exact pixels, no sync guessing.
 - [decision] Rejected: AirPlay/Miracast (no sender on board, video compression, ~1s jitter).

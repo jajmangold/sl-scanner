@@ -4,3 +4,6 @@
 *.jpg
 __pycache__/
 scans/
+*.FCStd
+*.FCBak
+cad/report.txt

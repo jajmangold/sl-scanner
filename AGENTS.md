@@ -59,5 +59,16 @@ Why: HDMI = exact pixels + PC knows what is shown. No slideshow, no sync guessin
 - `host/selftest.py` - synthetic end-to-end decode check. No hardware.
 - `host/grab.py` - quick one-off grab.
 
+## CAD (cad/)
+- `params.py` = every dimension, tagged SPEC/MEASURED/VENDOR/ASSUMED/DERIVED. Only place a number lives.
+- `freecadcmd build.py` -> checks -> `scanner.FCStd` + `report.txt`. Refuses to save on any FAIL.
+  Options by env only: `SL_THETA` (arm angle drawn), `SL_OUT`. freecadcmd takes no args. stdout is swallowed - read report.txt.
+- Checks: 1 solid per part | no overlap in fixed or head set | arm sweep THETA_MIN..MAX keeps CLEAR |
+  projector + camera cones unblocked at every angle | arm motor torque >= 2x.
+- `python render.py <port> files...` = host-side, renders through a FreeCAD GUI. Never push it into FreeCAD.
+- Layout: turntable (NEMA17, 1:5 GT2) + arm pivoting about a Y line through the part centre
+  (S57B, 1:4 GT2). Head = projector + camera on a saddle, 2020 arm + crossbar. No Z rail.
+- Before printing ANYTHING: measure every ASSUMED in params.py. WD + FOV_W set the whole head.
+
 ## RUN
 `python host/projector.py` (find N) -> `python host/scan.py --monitor N` -> `python host/decode.py scans/<dir>`

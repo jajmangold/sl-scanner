@@ -1,0 +1,349 @@
+# -*- coding: utf-8 -*-
+"""Scanner rig: turntable + arc arm. Builds, CHECKS, then saves.
+
+    freecadcmd build.py                 (arm drawn at 45 deg)
+    set SL_THETA=10 && freecadcmd build.py
+
+freecadcmd takes no arguments of its own - options come from the environment.
+Refuses to save if any check fails. Writes report.txt next to this file.
+
+Checks
+  1. every part is ONE valid closed solid
+  2. no unintended overlap inside the fixed set or inside the moving head
+  3. arm sweep THETA_MIN..THETA_MAX: every moving part keeps CLEAR from every fixed part
+  4. nothing blocks the projector light cone or the camera view cone, at any angle
+  5. gravity torque on the arm motor, with margin
+"""
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import FreeCAD as App  # noqa: E402
+import Part  # noqa: E402
+from FreeCAD import Vector as V  # noqa: E402
+
+import gt2  # noqa: E402
+import params as P  # noqa: E402
+
+PIVOT = V(0, 0, P.PART_CZ)
+YAX = V(0, 1, 0)
+
+
+# ---------------------------------------------------------------- primitives
+def box(x0, x1, y0, y1, z0, z1):
+    return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+
+
+def cyl(d, p0, axis, length):
+    return Part.makeCylinder(d / 2, length, p0, axis)
+
+
+def ring(od, idia, p0, axis, length):
+    return cyl(od, p0, axis, length).cut(cyl(idia, p0, axis, length))
+
+
+def pulley(teeth, width, bore):
+    """GT2 pulley, axis +Z, from z=0 to z=width, centred on the origin."""
+    wire, pd, ro = gt2.tooth_profile_wire(teeth, P.GT2_PITCH, P.PLD,
+                                          P.GROOVE_R, P.TIP_R, P.GROOVE_H)
+    s = Part.Face(wire).extrude(V(0, 0, width))
+    return s.cut(cyl(bore, V(0, 0, -1), V(0, 0, 1), width + 2))
+
+
+def z_to_y(s):
+    """Rotate a +Z-axis part so its axis is +Y (about the origin)."""
+    s = s.copy()
+    s.rotate(V(0, 0, 0), V(1, 0, 0), -90)
+    return s
+
+
+def moved(s, v):
+    s = s.copy()
+    s.translate(v)
+    return s
+
+
+def pyramid(apex, corners):
+    faces = [Part.Face(Part.makePolygon([apex, corners[i], corners[(i + 1) % 4], apex]))
+             for i in range(4)]
+    faces.append(Part.Face(Part.makePolygon(corners + [corners[0]])))
+    return Part.Solid(Part.Shell(faces))
+
+
+# ------------------------------------------------------------- the fixed set
+def fixed_parts():
+    f = {}
+    e = P.EXT
+    bz0, bz1 = P.BASE_Z - e, P.BASE_Z
+    ry = P.BASE_RAIL_Y
+    for s in (-1, 1):
+        f[f"base_rail_{'pn'[s > 0]}"] = box(-P.BASE_X + e / 2, P.BASE_X - e / 2,
+                                            s * ry - e / 2, s * ry + e / 2, bz0, bz1)
+        f[f"base_cross_{'pn'[s > 0]}"] = box(s * P.BASE_X - e / 2, s * P.BASE_X + e / 2,
+                                             -ry - e / 2, ry + e / 2, bz0, bz1)
+    f["deck"] = box(-P.BASE_X + e / 2, P.BASE_X - e / 2, -ry - e / 2, ry + e / 2, bz1, bz1 + 6)
+
+    # turntable: plate + printed 100T rim + boss, spinning on two 608s in a housing
+    rim_z0 = -P.TT_T - P.PULLEY_W - 1
+    tt = cyl(P.TT_D, V(0, 0, -P.TT_T), V(0, 0, 1), P.TT_T)
+    tt = tt.fuse(moved(pulley(P.TT_TEETH, P.PULLEY_W + 1, P.SHAFT_D), V(0, 0, rim_z0)))
+    f["turntable"] = tt.removeSplitter()
+    hz0, hz1 = bz1 + 6, rim_z0 - 2
+    f["tt_housing"] = ring(36, P.SHAFT_D + 2, V(0, 0, hz0), V(0, 0, 1), hz1 - hz0)
+
+    a = math.radians(P.TT_MOTOR_ANGLE)
+    mx, my = P.TT_CD * math.cos(a), P.TT_CD * math.sin(a)
+    sq, ln = P.NEMA17
+    face_z = rim_z0 - 2
+    f["tt_motor"] = box(mx - sq / 2, mx + sq / 2, my - sq / 2, my + sq / 2, face_z - ln, face_z)
+    f["tt_motor_pulley"] = moved(pulley(P.TT_MOTOR_TEETH, P.PULLEY_W, 5.0), V(mx, my, rim_z0))
+
+    # pivot side, outboard of the arm plane along -Y:
+    #   arm bar | hub plate | hub pulley | gap | bearing block + motor plate | tower
+    y_hub0 = P.ARM_Y - e / 2 - P.HUB_T
+    y_pul0 = y_hub0 - P.AXIAL_GAP - P.PULLEY_W
+    y_blk1 = y_pul0 - P.AXIAL_GAP
+    y_blk0 = y_blk1 - P.BLOCK_L
+    y_tw0 = y_blk0 - e
+    cz = P.PART_CZ
+    f["tower"] = box(P.TOWER_X - e / 2, P.TOWER_X + e / 2, y_tw0, y_blk0, bz1, cz + 18)  # stands ON the outrigger
+    f["outrigger"] = box(P.TOWER_X - e / 2, P.TOWER_X + e / 2, y_tw0, -ry - e / 2, bz0, bz1)
+
+    am = math.radians(P.ARM_MOTOR_ANGLE)
+    ax_, az_ = P.ARM_CD * math.cos(am), cz + P.ARM_CD * math.sin(am)
+    sq23, ln23 = P.NEMA23
+    plate_y0 = y_blk1 - 5
+    block = box(P.TOWER_X - e / 2, 18, y_blk0, y_blk1, cz - 18, cz + 18)
+    mplate = box(ax_ - sq23 / 2, ax_ + sq23 / 2, plate_y0, y_blk1, az_ - sq23 / 2, az_ + sq23 / 2)
+    web = box(0, ax_, plate_y0, y_blk1, az_, cz)          # ties the motor plate to the block
+    mount = block.fuse([mplate, web]).removeSplitter()
+    mount = mount.cut(cyl(P.B608[1], V(0, y_blk1 + 1, cz), V(0, -1, 0), P.B608[2] + 1))
+    mount = mount.cut(cyl(P.B608[1], V(0, y_blk0 - 1, cz), V(0, 1, 0), P.B608[2] + 1))
+    mount = mount.cut(cyl(P.SHAFT_D + 1, V(0, y_blk0 - 1, cz), V(0, 1, 0), P.BLOCK_L + 2))
+    mount = mount.cut(cyl(38.2, V(ax_, y_blk1 + 1, az_), V(0, -1, 0), 7))   # NEMA23 pilot
+    f["arm_mount"] = mount
+    f["arm_motor"] = box(ax_ - sq23 / 2, ax_ + sq23 / 2, plate_y0 - ln23, plate_y0,
+                         az_ - sq23 / 2, az_ + sq23 / 2)
+    f["arm_motor_pulley"] = moved(z_to_y(pulley(P.ARM_MOTOR_TEETH, P.PULLEY_W, 6.35)),
+                                  V(ax_, y_pul0, az_))
+    f["part_envelope"] = cyl(P.PART_D, V(0, 0, 0), V(0, 0, 1), P.PART_H)
+    return f, dict(y_hub0=y_hub0, y_pul0=y_pul0, motor=(ax_, az_))
+
+
+# ------------------------------------------------- the moving head, THETA = 0
+def moving_parts(lay):
+    """Built looking along -X (THETA = 0). pose() swings them about the pivot."""
+    m, light = {}, {}
+    e, cz = P.EXT, P.PART_CZ
+    c = P.WD + P.PROJ_D / 2                      # crossbar under the projector's middle
+    bar_z0 = cz - P.ARM_DROP
+    m["arm_bar"] = box(-40, c - e / 2, P.ARM_Y - e / 2, P.ARM_Y + e / 2, bar_z0, bar_z0 + e)
+    m["cross_bar"] = box(c - e / 2, c + e / 2, P.ARM_Y - e / 2, P.BASELINE + 25, bar_z0, bar_z0 + e)
+
+    y_hub0, y_pul0 = lay["y_hub0"], lay["y_pul0"]
+    hub = box(-40, 30, y_hub0, y_hub0 + P.HUB_T, bar_z0, cz + 20)
+    hub = hub.fuse(cyl(30, V(0, y_hub0 - P.AXIAL_GAP - 0.01, cz), YAX, P.AXIAL_GAP + 0.02))
+    hub = hub.fuse(moved(z_to_y(pulley(P.ARM_TEETH, P.PULLEY_W, P.SHAFT_D)), V(0, y_pul0, cz)))
+    m["hub"] = hub.removeSplitter().cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, 30))
+
+    pz0 = cz - P.PROJ_H / 2
+    m["saddle"] = box(P.WD + 5, P.WD + P.PROJ_D - 5, -P.PROJ_W / 2 - 8, P.BASELINE + 22,
+                      pz0 - P.SADDLE_T, pz0)
+    m["projector"] = box(P.WD, P.WD + P.PROJ_D, -P.PROJ_W / 2, P.PROJ_W / 2, pz0, pz0 + P.PROJ_H)
+    lens = V(P.WD, 0, cz + P.PROJ_LENS_DZ)
+    m["closeup_ring"] = ring(P.CLOSEUP_OD, P.CLOSEUP_OD - 8, V(P.WD - P.CLOSEUP_T, 0, lens.z),
+                             V(1, 0, 0), P.CLOSEUP_T)
+
+    # camera: built looking along -X with its lens front at the origin, then
+    # placed and yawed so its axis passes through the part centre
+    bl = P.CAM_BARREL_L
+    pw, ph, pt = P.CAM_PCB
+    lw, lh, lt = P.LF_BOARD
+    cam = cyl(P.CAM_BARREL_D, V(0, 0, 0), V(1, 0, 0), bl)
+    cam = cam.fuse(box(bl, bl + pt, -pw / 2, pw / 2, -ph / 2, ph / 2))
+    cam = cam.fuse(box(bl + pt + 2, bl + pt + 2 + lt, -lw / 2, lw / 2, -lh / 2, lh / 2))
+    cam = cam.fuse(box(bl + pt, bl + pt + 2, -5, 5, -5, 5))      # stand-off between boards
+    cam_pos = V(P.WD + P.CAM_SETBACK, P.BASELINE, cz)
+    yaw = math.degrees(math.atan2(P.BASELINE, P.WD + P.CAM_SETBACK))
+    cam = moved(cam.removeSplitter(), cam_pos)
+    cam.rotate(cam_pos, V(0, 0, 1), yaw)
+    m["camera"] = cam
+    bx0 = cam_pos.x + bl - 2
+    m["cam_bracket"] = box(bx0, bx0 + 18, P.BASELINE - 12, P.BASELINE + 12, pz0, cz - 26)
+
+    tgt = [V(0, sy * P.FOV_W / 2, cz + sz * P.FOV_H / 2)
+           for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    light["projector_cone"] = pyramid(lens, tgt)
+    light["camera_cone"] = pyramid(cam_pos, tgt)
+    return m, light, dict(lens=lens, cam=cam_pos, yaw=yaw)
+
+
+def pose(s, theta):
+    s = s.copy()
+    s.rotate(PIVOT, YAX, -theta)
+    return s
+
+
+# ------------------------------------------------------------------- checks
+def bbox_gap(a, b):
+    A, B = a.BoundBox, b.BoundBox
+    dx = max(A.XMin - B.XMax, B.XMin - A.XMax, 0)
+    dy = max(A.YMin - B.YMax, B.YMin - A.YMax, 0)
+    dz = max(A.ZMin - B.ZMax, B.ZMin - A.ZMax, 0)
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+
+def overlap(a, b):
+    if bbox_gap(a, b) > 0:
+        return 0.0
+    return a.common(b).Volume
+
+
+def main():
+    out = []
+    say = lambda s="": (out.append(s), print(s))   # noqa: E731
+    fails = []
+
+    fixed, lay = fixed_parts()
+    moving, light, opt = moving_parts(lay)
+    say(f"belt CDs: turntable {P.TT_CD:.2f} mm (1:{P.TT_TEETH // P.TT_MOTOR_TEETH}), "
+        f"arm {P.ARM_CD:.2f} mm (1:{P.ARM_TEETH // P.ARM_MOTOR_TEETH})")
+
+    # 1 -- solids
+    for name, s in list(fixed.items()) + list(moving.items()):
+        ok = s.isValid() and len(s.Solids) == 1 and s.Volume > 0
+        if not ok:
+            fails.append(f"{name}: valid={s.isValid()} solids={len(s.Solids)}")
+    say(f"[1] solids: {len(fixed) + len(moving)} parts, "
+        f"{'OK' if not fails else 'FAIL ' + '; '.join(fails)}")
+
+    # 2 -- static overlaps inside each rigid set (touching faces are fine)
+    allowed = set()
+    for label, group in (("fixed", fixed), ("moving", moving)):
+        names = list(group)
+        bad = []
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                a, b = names[i], names[j]
+                if (a, b) in allowed or (b, a) in allowed:
+                    continue
+                v = overlap(group[a], group[b])
+                if v > 1e-3:
+                    bad.append(f"{a}x{b}={v:.0f}mm3")
+        fails += [f"{label} overlap {x}" for x in bad]
+        say(f"[2] {label} set, no overlaps: {'OK' if not bad else 'FAIL ' + ', '.join(bad)}")
+    g = fixed["turntable"].distToShape(fixed["tt_motor_pulley"])[0]
+    say(f"    turntable <-> its motor pulley: {g:.2f} mm")
+    if g < P.CLEAR:
+        fails.append(f"turntable <-> tt_motor_pulley {g:.2f} mm")
+
+    # 3, 4 -- sweep
+    step = 2.5
+    thetas = [P.THETA_MIN + k * step for k in range(int((P.THETA_MAX - P.THETA_MIN) / step) + 1)]
+    lit_ok = {"part_envelope", "turntable"}        # the cones are SUPPOSED to land there
+    worst = {}
+    blocked = []
+    for th in thetas:
+        mv = {k: pose(s, th) for k, s in moving.items()}
+        lt = {k: pose(s, th) for k, s in light.items()}
+        for mn, ms in mv.items():
+            for fn, fs in fixed.items():
+                if bbox_gap(ms, fs) > P.CLEAR:
+                    continue
+                d = ms.distToShape(fs)[0]
+                key = (mn, fn)
+                if key not in worst or d < worst[key][0]:
+                    worst[key] = (d, th)
+        for ln, ls in lt.items():
+            for fn, fs in list(fixed.items()):
+                if fn in lit_ok:
+                    continue
+                v = overlap(ls, fs)
+                if v > 1e-3:
+                    blocked.append(f"{ln} hits {fn} at {th:g} deg ({v:.0f} mm3)")
+            for mn, ms in mv.items():
+                own = {"projector_cone": ("projector", "closeup_ring"), "camera_cone": ("camera",)}[ln]
+                if mn in own:
+                    continue
+                v = overlap(ls, ms)
+                if v > 1e-3:
+                    blocked.append(f"{ln} hits {mn} at {th:g} deg ({v:.0f} mm3)")
+    tight = sorted((d, th, mn, fn) for (mn, fn), (d, th) in worst.items())
+    clash = [t for t in tight if t[0] < P.CLEAR]
+    say(f"[3] sweep {P.THETA_MIN:g}..{P.THETA_MAX:g} deg every {step:g}: "
+        f"{'OK' if not clash else 'FAIL'}  (min gap must be >= {P.CLEAR:g} mm)")
+    for d, th, mn, fn in tight[:6]:
+        say(f"    {mn:13s} <-> {fn:16s} {d:7.2f} mm at {th:g} deg")
+    fails += [f"sweep {mn}<->{fn} {d:.2f}mm at {th:g}" for d, th, mn, fn in clash]
+    blocked = sorted(set(blocked))
+    say(f"[4] light + view cones clear at every angle: {'OK' if not blocked else 'FAIL'}")
+    for b in blocked[:8]:
+        say("    " + b)
+    fails += blocked
+
+    # 5 -- torque about the pivot
+    def mass(name, s):
+        if name == "projector":
+            return P.PROJ_MASS
+        if name == "camera":
+            return P.CAM_MASS
+        if name in ("arm_bar", "cross_bar"):
+            return max(s.BoundBox.XLength, s.BoundBox.YLength) / 1000 * P.EXT_KG_M
+        return s.Volume * P.PETG_DENS * P.INFILL
+    masses = {k: mass(k, s) for k, s in moving.items()}
+    tot = sum(masses.values())
+    tmax, tth = 0.0, 0
+    for th in range(0, 91):
+        t = sum(masses[k] * 9.81 * pose(s, th).Solids[0].CenterOfMass.x / 1000
+                for k, s in moving.items())
+        if abs(t) > abs(tmax):
+            tmax, tth = t, th
+    ratio = P.ARM_TEETH / P.ARM_MOTOR_TEETH
+    need = abs(tmax) / ratio
+    margin = P.S57B_TORQUE / need
+    say(f"[5] moving mass {tot:.2f} kg; max gravity torque {abs(tmax):.2f} N.m at {tth} deg; "
+        f"motor sees {need:.3f} N.m through 1:{ratio:g} -> {margin:.1f}x margin "
+        f"{'OK' if margin >= 2 else 'FAIL (<2x)'}")
+    if margin < 2:
+        fails.append("torque margin < 2x")
+
+    # report-only numbers
+    tri = 2 * math.degrees(math.atan2(P.BASELINE / 2, P.WD))
+    say(f"    camera yaw {opt['yaw']:.1f} deg, triangulation angle at the part {math.degrees(math.atan2(P.BASELINE, P.WD + P.CAM_SETBACK)):.1f} deg")
+    say(f"    projector px on the part: {P.FOV_W / P.PROJ_RES[0] * 1000:.0f} um")
+    env = None
+    for th in (P.THETA_MIN, 45, P.THETA_MAX):
+        for s in list(moving.values()):
+            bb = pose(s, th).BoundBox
+            env = bb if env is None else env.united(bb)
+    for s in fixed.values():
+        env = env.united(s.BoundBox)
+    say(f"    overall envelope over the sweep: X {env.XLength:.0f} x Y {env.YLength:.0f} x "
+        f"Z {env.ZLength:.0f} mm (Z from {env.ZMin:.0f})")
+    del tri
+
+    theta = float(os.environ.get("SL_THETA", "45"))
+    say(f"RESULT: {'PASS' if not fails else 'FAIL - not saved'}  (drawn at THETA={theta:g})")
+    open(os.path.join(HERE, "report.txt"), "w").write("\n".join(out) + "\n")
+    if fails:
+        sys.exit(1)
+
+    doc = App.newDocument("Scanner")
+    for gname, group, posed in (("Fixed", fixed, False), ("Head", moving, True), ("Light", light, True)):
+        grp = doc.addObject("App::DocumentObjectGroup", gname)
+        for k, s in group.items():
+            o = doc.addObject("Part::Feature", k)
+            o.Shape = pose(s, theta) if posed else s
+            o.Visibility = True   # headless-created objects otherwise open hidden in the GUI
+            grp.addObject(o)
+    doc.recompute()
+    path = os.path.join(HERE, os.environ.get("SL_OUT", "scanner.FCStd"))
+    doc.saveAs(path)
+    print("saved", path)
+
+
+main()
