@@ -1,0 +1,49 @@
+# AGENTS.md
+
+CAVEMAN MODE. Short lines. No essays. No fluff.
+
+## WHAT
+Structured-light 3D scanner. Luckfox Pico Ultra (RV1106) + SC3336 camera.
+Projector shows patterns. Camera grabs RAW. PC (or board) decodes.
+Later: Z axis (500mm rail, 1610 screw, S57B FOC) + turntable.
+
+## RULES
+1. Read `CHANGELOG.md` FIRST. Every session. No exceptions.
+2. Write `CHANGELOG.md` LAST. Every change. Every decision. No exceptions.
+3. One line per note. Terse. Facts only.
+4. Log DECISIONS too, not just code. Say WHY in <=10 words.
+5. No new files unless needed. Keep repo tight.
+6. No guessing. Test on real hardware. Report what you actually ran.
+7. Never scan from the RTSP stream. HEVC wrecks fringes. RAW only.
+8. Never trust ISP output for decoding. AE/AWB/gamma/sharpen = nonlinear.
+9. Unsure? Ask. Do not invent hardware facts.
+10. No AI attribution in commits, PRs, comments. Author = Josh.
+
+## BOARD
+- Login: `root@172.32.0.93` over USB RNDIS. PC side static 172.32.0.100/16.
+- Stock Buildroot, kernel 5.10.160. ~150 MB free RAM. 1x Cortex-A7.
+- `rkipc` = stock RTSP app. Owns the camera. Kill it before RAW capture.
+  `RkLunch-stop.sh` did NOT stop it. `killall rkipc` did.
+- No HDMI. Display out is DPI (RGB panel) only. No CAN controller.
+
+## CAMERA (verified 2026-11-20)
+| Thing | Value |
+|---|---|
+| Sensor | SC3336, i2c-4 @0x30, `/dev/v4l-subdev2` |
+| RAW node | `/dev/video0` (stream_cif_mipi_id0), bypasses ISP |
+| Format | BG10 2304x1296, packed 4px/5B, stride 3072 |
+| Black level | ~64 counts (of 1023) |
+| Linearity | 2x exposure -> 1.95x, 1.98x signal (black-subtracted) |
+| Repeatability | frame mean delta 0.00-0.01 at fixed settings |
+| Rate | 25 fps RAW, VTS 1632 -> 1 line ~24.5 us |
+| Exposure | `exposure` in lines, max = VTS-8. Raise `vertical_blanking` for longer |
+| Gain | `analogue_gain`, 128 = 1x |
+| Flips | `horizontal_flip`/`vertical_flip`. Change Bayer phase. SET THEM, don't assume |
+
+DLP projector: exposure = whole multiple of its frame period or you get bands.
+60 Hz -> 680 lines = 16.7 ms.
+
+## LAYOUT
+- `board/grab.sh` - runs on Luckfox. Lock exposure, grab N raw frames.
+- `host/rawio.py` - unpack packed 10-bit, Bayer planes.
+- `host/grab.py` - SSH to board, run grab, pull + unpack.
