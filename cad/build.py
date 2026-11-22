@@ -199,7 +199,7 @@ def moving_parts(lay):
     for x0, x1 in ((P.WD + 5, xc - P.PROJ_YOKE_W / 2 - 2), (xc + P.PROJ_YOKE_W / 2 + 2, P.WD + P.PROJ_L - 5)):
         clamp = clamp.fuse(box(x0, x1, axis_y - R - 6, axis_y + R + 6, ftop - 0.01, cz - R / 3))
     clamp = clamp.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, axis_y, cz), V(1, 0, 0), P.PROJ_L + 2))
-    m["clamp"] = clamp.removeSplitter()
+    m["clamp"] = topo(clamp.removeSplitter())
     lens = V(P.WD, 0, cz)
     m["closeup_ring"] = ring(P.CLOSEUP_OD, P.CLOSEUP_OD - 8, V(P.WD - P.CLOSEUP_T, 0, lens.z),
                              V(1, 0, 0), P.CLOSEUP_T)
@@ -238,6 +238,31 @@ def cones(opt, theta):
     tgt = [V(0, sy * hy, cz + sz * hz) for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     return {"projector_cone": pose(pyramid(opt["lens"], tgt), theta),
             "camera_cone": pose(pyramid(opt["cam"], tgt), theta)}
+
+
+def topo(clamp):
+    """Apply topopt.py's result if clamp_topo.json exists (SL_TOPO=0 disables): its 2-D outline,
+    extruded straight up (walls stay vertical -> still support-free), intersected with the clamp."""
+    import json
+    path = os.path.join(HERE, "clamp_topo.json")
+    if os.environ.get("SL_TOPO", "1") == "0" or not os.path.exists(path):
+        return clamp
+    t = json.load(open(path))
+    z0, z1 = t["z"][0] - 1, t["z"][1] + 1
+    region = None
+    for d in sorted({p["depth"] for p in t["polygons"]}):
+        prisms = []
+        for p in t["polygons"]:
+            if p["depth"] != d:
+                continue
+            pts = [V(x, y, z0) for x, y in p["pts"]]
+            prisms.append(Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(V(0, 0, z1 - z0)))
+        layer = prisms[0].fuse(prisms[1:]) if len(prisms) > 1 else prisms[0]
+        if d % 2 == 0:
+            region = layer if region is None else region.fuse(layer)
+        else:
+            region = region.cut(layer)
+    return clamp.common(region).removeSplitter()
 
 
 def pose(s, theta):

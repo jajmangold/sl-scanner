@@ -2,6 +2,19 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (topology optimisation)
+- [code] cad/topopt.py: SIMP p=3 on 8-node hex voxels (3 mm) of the clamp, pyamg-CG, OC + 7 mm density filter.
+  EXTRUSION constraint (1 var per vertical column) -> walls vertical -> support-free. Projector = rigid body (RBE2)
+  on every node it touches, optimiser picks the ribs. Gravity at THETA 0 and 90. Bolted over the 2020 bars.
+  Passive: side plate, base seat, camera pad, bar strips. -> clamp_topo.json, build.py extrudes + intersects.
+- [decision] No ML/transformer topopt. Why: trained on 2-D toy domains, no passive/overhang constraints, fast not better.
+- [hw] SOLID clamp deflects <0.5 um under the projector. Camera-vs-projector shift THETA 0->90 = 0.34 um. Clamp
+  stiffness is irrelevant to calibration (79 um). Real compliance is elsewhere (2020 arm, 608s, belt) - not modelled.
+- [hw] vf 0.25 of design columns -> clamp 52% of its voxel volume, compliance +18%, cam-vs-proj shift 0.41 um.
+  Shape: spine on the cross bar, cradle only +-40 mm round the swivel, arm out to the camera pad.
+- [hw] build PASS: moving mass 1.23 -> 1.08 kg, torque margin 2.0x -> 2.4x. E=2000 MPa ASSUMED.
+- [todo] Loads are gravity only. Bolt torque, handling knocks and unilateral contact (cylinder can lift) not modelled.
+
 ## 2026-11-22
 - [code] Check 6: every printed part, in its print orientation, has NO down-facing surface past 45 deg
   (bed face excepted) and fits the Q1 Pro bed. build writes cad/stl/*.stl already oriented, mesh closed + manifold.

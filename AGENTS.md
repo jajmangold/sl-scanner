@@ -84,6 +84,8 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
   projector + camera cones (to the part envelope) unblocked at every angle | arm motor torque >= 2x |
   printed parts support-free (<=45 deg) + fit the bed. PASS -> `stl/*.stl` in print orientation.
 - Printed part list + print orientation = `PRINTED` in params.py. New printed part -> add it there.
+- `python topopt.py [--vf 0.25]` (host, numpy/scipy/pyamg/contourpy, ~20 min) -> `clamp_topo.json`.
+  build.py applies it to the clamp if present (`SL_TOPO=0` = solid clamp). Re-run after ANY clamp/projector param change.
 - `python render.py <port> files...` = host-side, renders through a FreeCAD GUI. Never push it into FreeCAD.
 - Layout: turntable (NEMA17, 1:5 GT2) + arm pivoting about a Y line through the part centre
   (S57B, 1:5 GT2). Head = projector IN its stand, rolled 90 (base -> side plate, -Y), clamp grips base + cylinder;
