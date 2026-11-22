@@ -2,6 +2,14 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-21 (later)
+- [hw] Projector identifies as HY300 Ultra (Android), wifi 192.168.68.54, no open TCP ports.
+- [hw] Macro element focuses at ~50 mm -> ~+20 D. Too strong (FOV ~40, DOF ~mm). [todo] buy 49 mm close-up set, +4 main.
+- [decision] Miracast reversed from rejected to usable: first real scan over it decoded cleanly.
+- [hw] Ceiling scan, Miracast 1280x720, exp 1600 gain 256, settle 0.3: 52 frames in 61 s, Gray code 0 outliers >2 px,
+  local phase residual 0.29 px x / 0.30 px y rms (dim, defocused, 2x gain). Ceiling crease shows as a step.
+- [fix] Miracast monitor defaults 800x600; set 1280x720 via ChangeDisplaySettingsEx.
+
 ## 2026-11-21
 - [decision] Purpose = metrology for the WEN 33013 (X2D) mill: QA coupons + reverse-engineering removed parts. Agent loop edits wen33013.toml compensation only.
 - [decision] Scan envelope 120 dia x 80 mm. No Z rail (500 mm 1610 overkill + back-drives). Turntable + arc arm instead.

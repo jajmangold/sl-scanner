@@ -47,6 +47,11 @@ DLP projector: exposure = whole multiple of its frame period or you get bands.
 PC drives projector over HDMI (2nd monitor, full-screen window).
 PC asks Luckfox for a RAW frame per pattern over SSH. PC decodes.
 Why: HDMI = exact pixels + PC knows what is shown. No slideshow, no sync guessing.
+Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K, Extend):
+- Comes up 800x600. Force 1280x720 with win32api.ChangeDisplaySettingsEx on the
+  "Miracast display port driver" device. Mode list: 640x480..1280x720.
+- `--settle 0.3`. 0.05 s showed stale frames at 720p.
+- No open ports on the projector (no adb). Miracast is the only network path.
 
 ## LAYOUT
 - `board/grab.sh` - runs on Luckfox. Lock exposure, grab N raw frames. Manual use.
