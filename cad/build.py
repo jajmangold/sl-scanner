@@ -81,6 +81,15 @@ def teardrop_y(d, cx, cz, y0, length):
     return cyl(d, V(cx, y0, cz), YAX, length).fuse(kite.extrude(V(0, length, 0))).removeSplitter()
 
 
+def teardrop_xz(d, cy, cz, x0, length):
+    """Hole along +X for a part printed Z up: circle + 45 deg roof pointing +Z."""
+    r = d / 2
+    k = r * math.sqrt(0.5)
+    kite = Part.Face(Part.makePolygon([V(x0, cy + k, cz + k), V(x0, cy, cz + r * math.sqrt(2)),
+                                       V(x0, cy - k, cz + k), V(x0, cy, cz), V(x0, cy + k, cz + k)]))
+    return cyl(d, V(x0, cy, cz), V(1, 0, 0), length).fuse(kite.extrude(V(length, 0, 0))).removeSplitter()
+
+
 def teardrop_x(d, cy, cz, x0, length):
     """Hole along +X for a part printed with -Y up: circle + 45 deg roof pointing -Y."""
     r = d / 2
@@ -120,8 +129,33 @@ def fixed_parts():
     tt = cyl(P.TT_D, V(0, 0, -P.TT_T), V(0, 0, 1), P.TT_T)
     tt = tt.fuse(moved(pulley(P.TT_TEETH, P.PULLEY_W + 1, P.SHAFT_D), V(0, 0, rim_z0)))
     f["turntable"] = tt.removeSplitter()
-    hz0, hz1 = bz1 + 6, rim_z0 - 2
-    f["tt_housing"] = ring(36, P.SHAFT_D + 2, V(0, 0, hz0), V(0, 0, 1), hz1 - hz0)
+    hz0 = bz1 + 6                                   # deck top
+    # centre: KFL08 flat on a printed pedestal, boss sunk in a pocket on top
+    kt = rim_z0 - 2                                 # KFL08 flange top
+    ped_top = kt - P.KFL_FT
+    ped = box(-P.KFL_L / 2 - 2, P.KFL_L / 2 + 2, -P.KFL_W / 2 - 2, P.KFL_W / 2 + 2, hz0, ped_top)
+    rp, dp = (P.KFL_W + 0.4) / 2, P.KFL_T - P.KFL_FT + 0.2
+    ped = ped.cut(cyl(2 * rp, V(0, 0, ped_top - dp), V(0, 0, 1), dp + 1))
+    f["pedestal"] = ped.cut(cyl(P.SHAFT_D + 1, V(0, 0, hz0 - 1), V(0, 0, 1), ped_top - hz0 + 2))
+    kfl = box(-P.KFL_L / 2, P.KFL_L / 2, -P.KFL_W / 2, P.KFL_W / 2, ped_top, kt)
+    kfl = kfl.fuse(cyl(P.KFL_W, V(0, 0, ped_top + 0.01), V(0, 0, -1), P.KFL_T - P.KFL_FT))
+    f["kfl08_tt"] = kfl.removeSplitter().cut(cyl(P.SHAFT_D, V(0, 0, hz0), V(0, 0, 1), 60))
+    # rim: 3 skate bearings, axles radial, top of each 0.05 under the plate
+    bo, bw = P.B608[1], P.B608[2]
+    zax = -P.TT_T - 0.05 - bo / 2
+    R = P.TT_ROLL_R
+    for k, ang in enumerate(P.TT_ROLL_ANG):
+        roller = cyl(bo, V(R - bw / 2, 0, zax), V(1, 0, 0), bw).cut(
+            cyl(P.B608[0], V(R - bw, 0, zax), V(1, 0, 0), 2 * bw))
+        c0, c1 = R - bw / 2 - 1 - 5, R + bw / 2 + 1 + 5      # cheeks 5 thick, 1 mm washer gap
+        br = box(c0, c1, -12, 12, hz0, hz0 + 5)
+        for a0, a1 in ((c0, c0 + 5), (c1 - 5, c1)):
+            br = br.fuse(box(a0, a1, -10, 10, hz0 + 4.99, zax + 7))
+        br = br.removeSplitter().cut(teardrop_xz(P.B608[0] + 0.2, 0, zax, c0 - 1, c1 - c0 + 2))
+        for nm, sh in ((f"roller_bracket_{k}", br), (f"skate_608_{k}", roller)):
+            sh = sh.copy()
+            sh.rotate(V(0, 0, 0), V(0, 0, 1), ang)
+            f[nm] = sh
 
     a = math.radians(P.TT_MOTOR_ANGLE)
     mx, my = P.TT_CD * math.cos(a), P.TT_CD * math.sin(a)
@@ -276,8 +310,23 @@ def cones(opt, theta):
     hz = min(P.IMG_Z / 2, P.PART_H / 2 * math.cos(t) + P.PART_D / 2 * math.sin(t))
     cz = P.PART_CZ
     tgt = [V(0, sy * hy, cz + sz * hz) for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    return {"projector_cone": pose(pyramid(opt["lens"], tgt), theta),
-            "camera_cone": pose(pyramid(opt["cam"], tgt), theta)}
+    out = {}
+    for name, apex in (("projector_cone", opt["lens"]), ("camera_cone", opt["cam"])):
+        cone = pose(pyramid(apex, tgt), theta)
+        pa = pose(Part.Vertex(apex), theta).Point
+        out[name] = cone.cut(plate_shadow(pa))
+    return out
+
+
+def plate_shadow(apex):
+    """Exact shadow of the turntable plate's underside disc seen from `apex` (above it):
+    a ruled solid from the disc to its 4x homothetic image. Nothing in there can be seen
+    or lit - the plate is in the way."""
+    c = V(0, 0, -P.TT_T)
+    far = apex + (c - apex) * 4
+    c1 = Part.Wire(Part.makeCircle(P.TT_D / 2, c, V(0, 0, 1)))
+    c2 = Part.Wire(Part.makeCircle(4 * P.TT_D / 2, far, V(0, 0, 1)))
+    return Part.makeLoft([c1, c2], True, True)
 
 
 def topo(shape, fname):

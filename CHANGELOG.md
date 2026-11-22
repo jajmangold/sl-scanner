@@ -2,6 +2,16 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (turntable)
+- [decision] Turntable plate rides on 3 skate bearings (608) under its rim, r 58, at 330/90/210 deg. Why: three
+  steel rollers set the plane; a single shaft in printed seats let the part tilt. Angles = 120 apart, symmetric
+  about the motor, >= 28 mm from the belt (tangent lines computed).
+- [decision] Shaft only CENTRES now: one KFL08 on a printed pedestal (set screw = plate height). Printed 608
+  housing gone. Printed: pedestal (pocket on top) + 3 roller brackets (axle holes teardrop, roof up).
+- [fix] Cone check: cones minus the plate's exact shadow from the lens / camera (ruled loft, disc -> 4x image).
+  Camera cone "hit" roller 0 at 32-42 deg through the plate. Verified: same spot ABOVE the plate still caught.
+- [hw] build PASS all checks at 5/45/90. KFL08 count used: 3 (2 pivot + 1 turntable). KP08 spare.
+
 ## 2026-11-22 (all conduit)
 - [decision] No 2020 left. Base rails + crosses, tower, outrigger, head cross bar -> 1/2" EMT (Josh's call).
 - [code] Base: rails along X, crosses stacked ON them (round tubes can't share a level at a corner), deck on the

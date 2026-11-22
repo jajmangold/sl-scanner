@@ -101,6 +101,10 @@ TT_MOTOR_TEETH = 20
 TT_BELT_TEETH = 150   # SPEC  300 mm closed loop - a stock length. 280 put the
                       #       motor pulley under the plate edge (caught by check 2).
 TT_MOTOR_ANGLE = 150.0  # SPEC  deg, where the motor sits around the axis (away from the head)
+# Plate rides on 3 skate bearings (608) under its rim -> they set the plane (wobble = part tilt).
+# The shaft only CENTRES it: one KFL08 on a printed pedestal, set screw fixes the height.
+TT_ROLL_R = 58.0   # SPEC  roller centre radius (plate r 70, rim pulley teeth r <= 32)
+TT_ROLL_ANG = (330.0, 90.0, 210.0)  # SPEC  120 apart, symmetric about the motor, >= 28 mm from the belt
 
 # arm: S57B (NEMA23 closed loop), 20T -> printed 100T on the hub = 1:5
 ARM_TEETH = 100   # 1:5 - at 1:4 the 0.55 kg projector left 1.8x (FAIL)
@@ -150,7 +154,10 @@ OVERHANG_MAX = 45.0  # SPEC  deg from vertical a down-facing surface may lean, n
 # deck = 6 mm sheet (ply / acrylic), not printed.
 PRINTED = {
     "turntable": ((1, 0, 0), 180),   # plate on the bed, rim on top
-    "tt_housing": None,
+    "pedestal": None,                 # KFL08 seat, pocket on top
+    "roller_bracket_0": None,         # axle holes are teardrops, roof up
+    "roller_bracket_1": None,
+    "roller_bracket_2": None,
     "arm_mount": ((1, 0, 0), -90),   # bearing-block face (max Y) on the bed
     "hub": ((1, 0, 0), -90),         # hub plate on the bed, flange + pulley on top
     "clamp": None,                   # floor plate on the bed
