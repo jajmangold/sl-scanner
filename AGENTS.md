@@ -62,7 +62,19 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 - `host/scan.py` - project + grab every pattern -> scans/<time>/*.npy + meta.json.
 - `host/decode.py` - scan dir -> camera px -> projector px maps (decoded.npz).
 - `host/selftest.py` - synthetic end-to-end decode check. No hardware.
+- `host/calibrate.py` - checkerboard calib. `capture` (interactive, 1 full scan per pose) / `solve`.
+  Corners from the white frame, projector corners by local homography on decoded maps (Moreno-Taubin).
+  Drops outlier poses (> 3x median). Projector: no tangential, no k3.
+- `host/calibtest.py` - synthetic calib check: barrel camera + off-centre projector. ~3 GB temp, 5 min.
+- `host/triangulate.py` - decoded scan + calib.npz -> cloud.ply, mm, camera frame. `--plane` = flatness.
 - `host/grab.py` - quick one-off grab.
+
+## CALIBRATION RULES
+- Board: 9x6 INNER corners, flat (glued to glass/MDF), matte. Measure the square with calipers.
+- Board must sit fully inside the projected light. A light edge across it ruins that pose.
+- ~15 poses. Tilt +-35 deg, vary distance over the depth of field, and push it into ALL corners
+  of the projected area - lens model is only good where corners were (synthetic: 79 um flat vs 22 um floor).
+- Auto keystone OFF. Re-calibrate after touching focus, zoom, the close-up lens or either mount.
 
 ## CAD (cad/)
 - `params.py` = every dimension, tagged SPEC/MEASURED/VENDOR/ASSUMED/DERIVED. Only place a number lives.
@@ -77,3 +89,5 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 
 ## RUN
 `python host/projector.py` (find N) -> `python host/scan.py --monitor N` -> `python host/decode.py scans/<dir>`
+Calib once: `python host/calibrate.py capture --monitor N --square S` -> `... solve scans/calib-<t> --square S`
+Then: `python host/triangulate.py scans/<dir> --calib scans/calib-<t>/calib.npz`

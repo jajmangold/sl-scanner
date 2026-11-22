@@ -2,6 +2,14 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-21 (calibration)
+- [code] calibrate.py (capture/solve), triangulate.py, calibtest.py. scan.py loop -> capture() for reuse.
+- [hw] Synthetic, 15 poses: cam f 0.008 %, proj f 0.04 %, proj c 0.2 px, R 0.06 deg, T 0.08 mm.
+  Flat plane 79 um rms vs 22 um with the TRUE calib (decode floor). Gap = camera distortion off the board's coverage.
+- [fix] Projector tangential dist free -> it absorbed a 68 px principal-point error. Now zero/fixed.
+- [fix] One bad pose (board across the light edge, 2.1 px) took the plane from 84 to 354 um. solve() drops outlier poses.
+- [todo] Print board, real calibration, then a flat-target check with triangulate --plane.
+
 ## 2026-11-21 (later)
 - [hw] Projector identifies as HY300 Ultra (Android), wifi 192.168.68.54, no open TCP ports.
 - [hw] Macro element focuses at ~50 mm -> ~+20 D. Too strong (FOV ~40, DOF ~mm). [todo] buy 49 mm close-up set, +4 main.
