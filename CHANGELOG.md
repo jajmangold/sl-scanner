@@ -3,6 +3,13 @@
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
 ## 2026-11-22
+- [code] Check 6: every printed part, in its print orientation, has NO down-facing surface past 45 deg
+  (bed face excepted) and fits the Q1 Pro bed. build writes cad/stl/*.stl already oriented, mesh closed + manifold.
+- [fix] Check 6 caught 3: arm_mount bed-side 608 pocket ceiling (316 mm2) -> 45 deg cone. hub pulley hung off a
+  30 mm boss -> 68 mm flange (also keeps the belt on), plate grown to carry it. clamp base ring stuck out
+  sideways from the wall -> U block off the floor with a teardrop seat (45 deg flanks).
+- [decision] No EMT needed. 2020 already carries every span; all printed parts fit the bed (biggest: clamp 140x217x112).
+- [hw] Torque margin now exactly 2.0x (1.23 kg). On an ASSUMED 1.0 N.m S57B. Lighten the clamp before adding mass.
 - [decision] Projector stays IN its stand. Why: no disassembly, clamp locks the friction swivel.
 - [decision] Stand rolled 90 deg, base faces -Y onto a side plate. Upright = +87 mm tall, hub hit outrigger, 1.8x torque.
 - [code] Head: projector = cylinder + yoke + base (1 solid). clamp = floor plate + side plate + base ring + 2 cradles.

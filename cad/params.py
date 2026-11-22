@@ -116,6 +116,22 @@ BASE_RAIL_Y = 60.0  # SPEC  base rails at +/- this
 BASE_X = 110.0     # SPEC  base crossbars at +/- this
 TOWER_X = -30.0    # SPEC  tower sits behind the pivot so the arm motor fits in front
 
+# --- printing ---------------------------------------------------------------
+PRINT_BED = (245.0, 245.0, 240.0)  # VENDOR  QIDI Q1 Pro build volume
+OVERHANG_MAX = 45.0  # SPEC  deg from vertical a down-facing surface may lean, no supports
+# printed part -> (rotation axis, deg) that puts it in its print orientation. Everything not
+# listed is bought (2020, motors, pulleys on motors) or not ours (projector, camera, envelope).
+# deck = 6 mm sheet (ply / acrylic), not printed.
+PRINTED = {
+    "turntable": ((1, 0, 0), 180),   # plate on the bed, rim on top
+    "tt_housing": None,
+    "arm_mount": ((1, 0, 0), -90),   # bearing-block face (max Y) on the bed
+    "hub": ((1, 0, 0), -90),         # hub plate on the bed, flange + pulley on top
+    "clamp": None,                   # floor plate on the bed
+    "cam_bracket": None,
+    "closeup_ring": ((0, 1, 0), 90),  # flat on a face
+}
+
 THETA_MIN = 5.0    # SPEC  lowest arm angle, checked by the sweep
 THETA_MAX = 90.0   # SPEC
 CLEAR = 3.0        # SPEC  minimum gap anywhere in the sweep

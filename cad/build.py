@@ -13,6 +13,8 @@ Checks
   3. arm sweep THETA_MIN..THETA_MAX: every moving part keeps CLEAR from every fixed part
   4. nothing blocks the projector light cone or the camera view cone, at any angle
   5. gravity torque on the arm motor, with margin
+  6. every printed part prints with NO supports (no down-facing surface past OVERHANG_MAX
+     except the bed face) and fits the bed
 """
 import math
 import os
@@ -25,6 +27,8 @@ if HERE not in sys.path:
 import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 from FreeCAD import Vector as V  # noqa: E402
+
+import MeshPart  # noqa: E402
 
 import gt2  # noqa: E402
 import params as P  # noqa: E402
@@ -65,6 +69,15 @@ def moved(s, v):
     s = s.copy()
     s.translate(v)
     return s
+
+
+def teardrop_y(d, cx, cz, y0, length):
+    """Hole along +Y, printed with Z up: circle + 45 deg roof, so its top needs no support."""
+    r = d / 2
+    k = r * math.sqrt(0.5)
+    kite = Part.Face(Part.makePolygon([V(cx + k, y0, cz + k), V(cx, y0, cz + r * math.sqrt(2)),
+                                       V(cx - k, y0, cz + k), V(cx, y0, cz), V(cx + k, y0, cz + k)]))
+    return cyl(d, V(cx, y0, cz), YAX, length).fuse(kite.extrude(V(0, length, 0))).removeSplitter()
 
 
 def pyramid(apex, corners):
@@ -122,6 +135,9 @@ def fixed_parts():
     web = box(0, ax_, plate_y0, y_blk1, az_, cz)          # ties the motor plate to the block
     mount = block.fuse([mplate, web]).removeSplitter()
     mount = mount.cut(cyl(P.B608[1], V(0, y_blk1 + 1, cz), V(0, -1, 0), P.B608[2] + 1))
+    # that pocket opens on the bed face: a 45 deg cone for its ceiling, not a flat step
+    r1, r2 = P.B608[1] / 2, (P.SHAFT_D + 1) / 2
+    mount = mount.cut(Part.makeCone(r1, r2, r1 - r2, V(0, y_blk1 - P.B608[2], cz), V(0, -1, 0)))
     mount = mount.cut(cyl(P.B608[1], V(0, y_blk0 - 1, cz), V(0, 1, 0), P.B608[2] + 1))
     mount = mount.cut(cyl(P.SHAFT_D + 1, V(0, y_blk0 - 1, cz), V(0, 1, 0), P.BLOCK_L + 2))
     mount = mount.cut(cyl(38.2, V(ax_, y_blk1 + 1, az_), V(0, -1, 0), 7))   # NEMA23 pilot
@@ -145,8 +161,11 @@ def moving_parts(lay):
     m["cross_bar"] = box(c - e / 2, c + e / 2, P.ARM_Y - e / 2, P.BASELINE + 25, bar_z0, bar_z0 + e)
 
     y_hub0, y_pul0 = lay["y_hub0"], lay["y_pul0"]
-    hub = box(-40, 30, y_hub0, y_hub0 + P.HUB_T, bar_z0, cz + 20)
-    hub = hub.fuse(cyl(30, V(0, y_hub0 - P.AXIAL_GAP - 0.01, cz), YAX, P.AXIAL_GAP + 0.02))
+    # printed plate-down: plate | flange (fills the axial gap, wider than the pulley, keeps the
+    # belt on) | pulley. Plate must cover the flange or the flange overhangs.
+    fl = P.pitch_d(P.ARM_TEETH) + 4
+    hub = box(-40, fl / 2 + 2, y_hub0, y_hub0 + P.HUB_T, bar_z0, cz + fl / 2 + 2)
+    hub = hub.fuse(cyl(fl, V(0, y_hub0 - P.AXIAL_GAP - 0.01, cz), YAX, P.AXIAL_GAP + 0.02))
     hub = hub.fuse(moved(z_to_y(pulley(P.ARM_TEETH, P.PULLEY_W, P.SHAFT_D)), V(0, y_pul0, cz)))
     m["hub"] = hub.removeSplitter().cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, 30))
 
@@ -172,8 +191,11 @@ def moving_parts(lay):
     ys0 = yb - P.CLAMP_T
     clamp = box(P.WD + 5, P.WD + P.PROJ_L - 5, ys0, P.BASELINE + 22, ftop - P.SADDLE_T, ftop)
     clamp = clamp.fuse(box(xc - rb - 8, xc + rb + 8, ys0, yb, ftop - 0.01, cz + rb + 8))
-    clamp = clamp.fuse(ring(P.PROJ_BASE_D + 2 * P.CLAMP_LIP, P.PROJ_BASE_D + 0.4,
-                            V(xc, yb, cz), YAX, P.PROJ_BASE_H - 5))
+    # base seat: a block off the floor with a teardrop cut for the base disc. Prints with no
+    # supports; the roof breaks out of the top, so it is a U with 45 deg flanks.
+    rl = rb + P.CLAMP_LIP
+    seat = box(xc - rl, xc + rl, yb - 0.01, yb + P.PROJ_BASE_H - 5, ftop - 0.01, cz + rl)
+    clamp = clamp.fuse(seat.cut(teardrop_y(P.PROJ_BASE_D + 0.4, xc, cz, yb - 1, P.PROJ_BASE_H)))
     for x0, x1 in ((P.WD + 5, xc - P.PROJ_YOKE_W / 2 - 2), (xc + P.PROJ_YOKE_W / 2 + 2, P.WD + P.PROJ_L - 5)):
         clamp = clamp.fuse(box(x0, x1, axis_y - R - 6, axis_y + R + 6, ftop - 0.01, cz - R / 3))
     clamp = clamp.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, axis_y, cz), V(1, 0, 0), P.PROJ_L + 2))
@@ -347,6 +369,35 @@ def main():
     if margin < 2:
         fails.append("torque margin < 2x")
 
+    # 6 -- printable without supports, in the PRINT orientation
+    lim = -math.cos(math.radians(P.OVERHANG_MAX)) - 0.01
+    allparts = dict(fixed, **moving)
+    bad6 = []
+    for name, rot in P.PRINTED.items():
+        s = allparts[name].copy()
+        if rot:
+            s.rotate(V(0, 0, 0), V(*rot[0]), rot[1])
+        msh = MeshPart.meshFromShape(Shape=s, LinearDeflection=0.05, AngularDeflection=0.2)
+        z0 = s.BoundBox.ZMin
+        area, worst_z = 0.0, None
+        for f in msh.Facets:
+            if f.Normal.z < lim:
+                zc = sum(p[2] for p in f.Points) / 3
+                if zc > z0 + 0.05:
+                    area += f.Area
+                    worst_z = zc if worst_z is None else min(worst_z, zc)
+        bb = s.BoundBox
+        dims = sorted((bb.XLength, bb.YLength))
+        fits = dims[1] <= max(P.PRINT_BED[:2]) and dims[0] <= min(P.PRINT_BED[:2]) and bb.ZLength <= P.PRINT_BED[2]
+        ok = area < 1.0 and fits
+        say(f"    {name:13s} {bb.XLength:4.0f} x {bb.YLength:4.0f} x {bb.ZLength:4.0f}  "
+            f"overhang {area:7.1f} mm2" + (f" (lowest {worst_z - z0:.1f} above bed)" if area >= 1.0 else "")
+            + ("" if fits else "  DOES NOT FIT BED") + ("" if ok else "  FAIL"))
+        if not ok:
+            bad6.append(name)
+    say(f"[6] printable without supports: {'OK' if not bad6 else 'FAIL ' + ', '.join(bad6)}")
+    fails += [f"needs supports / too big: {n}" for n in bad6]
+
     # report-only numbers
     tri = 2 * math.degrees(math.atan2(P.BASELINE / 2, P.WD))
     say(f"    camera yaw {opt['yaw']:.1f} deg, triangulation angle at the part {math.degrees(math.atan2(P.BASELINE, P.WD + P.CAM_SETBACK)):.1f} deg")
@@ -369,6 +420,22 @@ def main():
     open(os.path.join(HERE, "report.txt"), "w").write("\n".join(out) + "\n")
     if fails:
         sys.exit(1)
+
+    # STLs of the printed parts, already in print orientation, bed at z=0
+    sdir = os.path.join(HERE, "stl")
+    os.makedirs(sdir, exist_ok=True)
+    allparts = dict(fixed, **moving)
+    for name, rot in P.PRINTED.items():
+        s = allparts[name].copy()
+        if rot:
+            s.rotate(V(0, 0, 0), V(*rot[0]), rot[1])
+        bb = s.BoundBox
+        s.translate(V(-bb.Center.x, -bb.Center.y, -bb.ZMin))
+        msh = MeshPart.meshFromShape(Shape=s, LinearDeflection=0.02, AngularDeflection=0.1)
+        if not msh.isSolid() or msh.hasNonManifolds():
+            sys.exit(f"STL {name}: mesh not closed/manifold")
+        msh.write(os.path.join(sdir, name + ".stl"))
+    print("STLs ->", sdir)
 
     doc = App.newDocument("Scanner")
     head = {k: pose(s, theta) for k, s in moving.items()}

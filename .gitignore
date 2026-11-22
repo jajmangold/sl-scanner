@@ -7,3 +7,4 @@ scans/
 *.FCStd
 *.FCBak
 cad/report.txt
+cad/stl/
