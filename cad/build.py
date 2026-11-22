@@ -137,7 +137,7 @@ def fixed_parts():
 # ------------------------------------------------- the moving head, THETA = 0
 def moving_parts(lay):
     """Built looking along -X (THETA = 0). pose() swings them about the pivot."""
-    m, light = {}, {}
+    m = {}
     e, cz = P.EXT, P.PART_CZ
     c = P.WD + P.PROJ_L / 2                      # crossbar under the projector's middle
     bar_z0 = cz - P.ARM_DROP
@@ -150,18 +150,34 @@ def moving_parts(lay):
     hub = hub.fuse(moved(z_to_y(pulley(P.ARM_TEETH, P.PULLEY_W, P.SHAFT_D)), V(0, y_pul0, cz)))
     m["hub"] = hub.removeSplitter().cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, 30))
 
-    # projector: cylinder lying along +X, lens (off its axis) on the optical axis
-    pz0 = cz - P.PROJ_BELOW                       # body bottom
-    axis_z = cz - P.PROJ_LENS_DZ
-    body = cyl(P.PROJ_DIA, V(P.WD, 0, axis_z), V(1, 0, 0), P.PROJ_L)
-    # saddle = plate + cradle that wraps the lower third of the cylinder
-    sad = box(P.WD + 5, P.WD + P.PROJ_L - 5, -P.PROJ_DIA / 2 - 8, P.BASELINE + 22,
-              pz0 - P.SADDLE_T, pz0)
-    sad = sad.fuse(box(P.WD + 15, P.WD + P.PROJ_L - 15, -P.PROJ_DIA / 2 - 6, P.PROJ_DIA / 2 + 6,
-                       pz0 - 0.01, axis_z - P.PROJ_DIA / 6))
-    m["saddle"] = sad.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, 0, axis_z), V(1, 0, 0), P.PROJ_L + 2)
-                          ).removeSplitter()
-    m["projector"] = body
+    # projector IN ITS STAND, rolled 90 deg: base disc faces -Y, yoke arms above/below the
+    # cylinder, swivel axis along Z through the cylinder's mid-length. Lens on the optical axis.
+    R = P.PROJ_DIA / 2
+    xc = P.WD + P.PROJ_L / 2                      # swivel axis / base centre along X
+    axis_y = -P.PROJ_LENS_DZ                      # cylinder axis (lens is off it, toward +Y)
+    yb = axis_y - P.PROJ_AXIS_H                   # base outer face
+    yt = yb + P.PROJ_BASE_H                       # base inner face
+    rb = P.PROJ_BASE_D / 2
+    body = cyl(P.PROJ_DIA, V(P.WD, axis_y, cz), V(1, 0, 0), P.PROJ_L)
+    body = body.fuse(cyl(P.PROJ_BASE_D, V(xc, yb, cz), YAX, P.PROJ_BASE_H))
+    for sz in (-1, 1):                            # yoke arms: base -> swivel, sunk 0.5 into the body
+        z0, z1 = sorted((cz + sz * (R - 0.5), cz + sz * rb))
+        body = body.fuse(box(xc - P.PROJ_YOKE_W / 2, xc + P.PROJ_YOKE_W / 2, yt - 0.01, axis_y, z0, z1))
+    m["projector"] = body.removeSplitter()
+
+    # clamp = floor plate on the cross bar + side plate with a ring round the base
+    #         + two cradles under the cylinder, either side of the lower yoke arm
+    ftop = cz - P.PROJ_HALF - 1.0                 # floor plate top
+    pz0 = ftop
+    ys0 = yb - P.CLAMP_T
+    clamp = box(P.WD + 5, P.WD + P.PROJ_L - 5, ys0, P.BASELINE + 22, ftop - P.SADDLE_T, ftop)
+    clamp = clamp.fuse(box(xc - rb - 8, xc + rb + 8, ys0, yb, ftop - 0.01, cz + rb + 8))
+    clamp = clamp.fuse(ring(P.PROJ_BASE_D + 2 * P.CLAMP_LIP, P.PROJ_BASE_D + 0.4,
+                            V(xc, yb, cz), YAX, P.PROJ_BASE_H - 5))
+    for x0, x1 in ((P.WD + 5, xc - P.PROJ_YOKE_W / 2 - 2), (xc + P.PROJ_YOKE_W / 2 + 2, P.WD + P.PROJ_L - 5)):
+        clamp = clamp.fuse(box(x0, x1, axis_y - R - 6, axis_y + R + 6, ftop - 0.01, cz - R / 3))
+    clamp = clamp.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, axis_y, cz), V(1, 0, 0), P.PROJ_L + 2))
+    m["clamp"] = clamp.removeSplitter()
     lens = V(P.WD, 0, cz)
     m["closeup_ring"] = ring(P.CLOSEUP_OD, P.CLOSEUP_OD - 8, V(P.WD - P.CLOSEUP_T, 0, lens.z),
                              V(1, 0, 0), P.CLOSEUP_T)
@@ -182,15 +198,24 @@ def moving_parts(lay):
     cam.rotate(cam_pos, V(0, 0, 1), yaw)
     m["camera"] = cam
     bx0 = cam_pos.x + bl - 2
-    # bracket from the saddle plate up to just under the lower of the two boards
+    # bracket from the clamp floor plate up to just under the lower of the two boards
     top = cz - dz - max(ph, lh) / 2 - 2
     m["cam_bracket"] = box(bx0, bx0 + 18, P.BASELINE - 12, P.BASELINE + 12, pz0, top)
 
-    tgt = [V(0, sy * P.FOV_W / 2, cz + sz * P.FOV_H / 2)
-           for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    light["projector_cone"] = pyramid(lens, tgt)
-    light["camera_cone"] = pyramid(cam_pos, tgt)
-    return m, light, dict(lens=lens, cam=cam_pos, yaw=yaw)
+    return m, dict(lens=lens, cam=cam_pos, yaw=yaw)
+
+
+def cones(opt, theta):
+    """Light + view cones at THETA, aimed at what MATTERS: the part envelope's outline seen
+    from the head (capped by the projected image), not the whole image. The rest of a
+    portrait image lands on the turntable or below it, which blocks nothing."""
+    t = math.radians(theta)
+    hy = min(P.IMG_Y, P.PART_D) / 2
+    hz = min(P.IMG_Z / 2, P.PART_H / 2 * math.cos(t) + P.PART_D / 2 * math.sin(t))
+    cz = P.PART_CZ
+    tgt = [V(0, sy * hy, cz + sz * hz) for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    return {"projector_cone": pose(pyramid(opt["lens"], tgt), theta),
+            "camera_cone": pose(pyramid(opt["cam"], tgt), theta)}
 
 
 def pose(s, theta):
@@ -220,7 +245,7 @@ def main():
     fails = []
 
     fixed, lay = fixed_parts()
-    moving, light, opt = moving_parts(lay)
+    moving, opt = moving_parts(lay)
     say(f"belt CDs: turntable {P.TT_CD:.2f} mm (1:{P.TT_TEETH // P.TT_MOTOR_TEETH}), "
         f"arm {P.ARM_CD:.2f} mm (1:{P.ARM_TEETH // P.ARM_MOTOR_TEETH})")
 
@@ -260,7 +285,7 @@ def main():
     blocked = []
     for th in thetas:
         mv = {k: pose(s, th) for k, s in moving.items()}
-        lt = {k: pose(s, th) for k, s in light.items()}
+        lt = cones(opt, th)
         for mn, ms in mv.items():
             for fn, fs in fixed.items():
                 if bbox_gap(ms, fs) > P.CLEAR:
@@ -325,7 +350,9 @@ def main():
     # report-only numbers
     tri = 2 * math.degrees(math.atan2(P.BASELINE / 2, P.WD))
     say(f"    camera yaw {opt['yaw']:.1f} deg, triangulation angle at the part {math.degrees(math.atan2(P.BASELINE, P.WD + P.CAM_SETBACK)):.1f} deg")
-    say(f"    projector px on the part: {P.FOV_W / P.PROJ_RES[0] * 1000:.0f} um")
+    say(f"    projector px on the part: {P.FOV_W / P.PROJ_RES[0] * 1000:.0f} um; image "
+        f"{P.IMG_Y:.0f} across (Y) x {P.IMG_Z:.0f} tall, part {P.PART_D:g} dia"
+        + ("" if P.IMG_Y >= P.PART_D else " -> rim lit only as the turntable turns it through"))
     env = None
     for th in (P.THETA_MIN, 45, P.THETA_MAX):
         for s in list(moving.values()):
@@ -344,11 +371,12 @@ def main():
         sys.exit(1)
 
     doc = App.newDocument("Scanner")
-    for gname, group, posed in (("Fixed", fixed, False), ("Head", moving, True), ("Light", light, True)):
+    head = {k: pose(s, theta) for k, s in moving.items()}
+    for gname, group in (("Fixed", fixed), ("Head", head), ("Light", cones(opt, theta))):
         grp = doc.addObject("App::DocumentObjectGroup", gname)
         for k, s in group.items():
             o = doc.addObject("Part::Feature", k)
-            o.Shape = pose(s, theta) if posed else s
+            o.Shape = s
             o.Visibility = True   # headless-created objects otherwise open hidden in the GUI
             grp.addObject(o)
     doc.recompute()

@@ -33,14 +33,27 @@ FOV_H = FOV_W * PROJ_RES[1] / PROJ_RES[0]             # DERIVED ~110 mm
 BASELINE = 75.0    # SPEC  camera offset from projector axis, along Y.
                    #       atan(75/156) = 26 deg triangulation angle.
 
-# --- projector body: a cylinder that swivels in a U stand (stand removed, cradled)
-PROJ_DIA = 90.0    # ASSUMED  listing gives 94.8 x 177 x 94.8 with the stand. MEASURE
+# --- projector: a cylinder that swivels in a U stand on a round base. KEPT IN ITS STAND,
+# rolled 90 deg about the optical axis so the base faces -Y (the arm side) and bolts to a side
+# plate. Clamp grips base + cylinder -> swivel can't creep. Image is PORTRAIT on the part.
+# Listing: 94.8 W x 177 H x 94.8 D with the stand (projector-database).
+PROJ_DIA = 90.0    # ASSUMED  cylinder. MEASURE
 PROJ_L = 150.0     # ASSUMED  front face to back. MEASURE
-PROJ_LENS_DZ = 12.0  # ASSUMED  lens centre above the cylinder axis (photo: lens is off-centre). MEASURE
+PROJ_LENS_DZ = 12.0  # ASSUMED  lens centre off the cylinder axis, toward the top of the
+                     #          upright projector (photo). After the roll it points +Y. MEASURE
+PROJ_BASE_D = 94.8   # VENDOR   listing width = base disc
+PROJ_BASE_H = 25.0   # ASSUMED  base disc thickness. MEASURE
+PROJ_AXIS_H = 177.0 - PROJ_L / 2  # ASSUMED  swivel axis above the base bottom: listing height
+                                  #          with the cylinder tilted straight up. MEASURE
+PROJ_YOKE_W = 20.0   # ASSUMED  yoke arm width along the cylinder. MEASURE
 PROJ_MASS = 0.55   # VENDOR   0.88 lb (Amazon) .. 1.2 lb (ProjectorCentral) - took the heavier
-PROJ_BELOW = PROJ_LENS_DZ + PROJ_DIA / 2   # DERIVED  optical axis -> body bottom
+PROJ_HALF = max(PROJ_DIA, PROJ_BASE_D) / 2  # DERIVED  optical axis -> lowest point of the stand
+IMG_Y = FOV_H      # DERIVED  rolled 90: the short side (110) lies along the baseline
+IMG_Z = FOV_W      # DERIVED
 CLOSEUP_OD = 56.0  # VENDOR   52 mm filter thread -> ~56 OD ring
 CLOSEUP_T = 12.0   # ASSUMED  holder + two-filter stack in front of the face
+CLAMP_T = 6.0      # SPEC     side plate the base bolts to
+CLAMP_LIP = 6.0    # SPEC     ring wall around the base disc
 
 # --- camera: Luckfox SC3336 3MP Camera (B), Luckfox drawing 24/7/2 ---------
 CAM_PCB = (25.0, 24.0, 1.2)   # VENDOR  W x H x T
@@ -95,7 +108,8 @@ HUB_T = 6.0        # SPEC  hub plate thickness
 AXIAL_GAP = 4.0    # SPEC  between rotating and fixed layers along Y.
                    #       Also hub plate <-> arm motor pulley face (was 1 mm, caught by the sweep).
 BLOCK_L = 26.0     # SPEC  bearing block length along Y (two 608s + 12 mm between)
-ARM_DROP = PROJ_BELOW + 8.0 + EXT  # DERIVED  arm bar sits this far "below" the optical axis
+ARM_DROP = PROJ_HALF + 1.0 + 8.0 + EXT  # DERIVED  arm bar sits this far "below" the optical axis
+                                       #          (1 mm air + SADDLE_T floor plate)
 SADDLE_T = 8.0     # SPEC
 BASE_Z = -70.0     # SPEC  top of the base frame
 BASE_RAIL_Y = 60.0  # SPEC  base rails at +/- this

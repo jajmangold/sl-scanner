@@ -81,10 +81,11 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 - `freecadcmd build.py` -> checks -> `scanner.FCStd` + `report.txt`. Refuses to save on any FAIL.
   Options by env only: `SL_THETA` (arm angle drawn), `SL_OUT`. freecadcmd takes no args. stdout is swallowed - read report.txt.
 - Checks: 1 solid per part | no overlap in fixed or head set | arm sweep THETA_MIN..MAX keeps CLEAR |
-  projector + camera cones unblocked at every angle | arm motor torque >= 2x.
+  projector + camera cones (to the part envelope) unblocked at every angle | arm motor torque >= 2x.
 - `python render.py <port> files...` = host-side, renders through a FreeCAD GUI. Never push it into FreeCAD.
 - Layout: turntable (NEMA17, 1:5 GT2) + arm pivoting about a Y line through the part centre
-  (S57B, 1:5 GT2). Head = projector (cylinder, cradled) + camera on a saddle, 2020 arm + crossbar. No Z rail.
+  (S57B, 1:5 GT2). Head = projector IN its stand, rolled 90 (base -> side plate, -Y), clamp grips base + cylinder;
+  camera on a bracket off the clamp floor, 2020 arm + crossbar. Image is portrait (110 across). No Z rail.
 - Before printing ANYTHING: measure every ASSUMED in params.py. WD + FOV_W set the whole head.
 
 ## RUN

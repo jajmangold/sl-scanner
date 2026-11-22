@@ -2,6 +2,16 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22
+- [decision] Projector stays IN its stand. Why: no disassembly, clamp locks the friction swivel.
+- [decision] Stand rolled 90 deg, base faces -Y onto a side plate. Upright = +87 mm tall, hub hit outrigger, 1.8x torque.
+- [code] Head: projector = cylinder + yoke + base (1 solid). clamp = floor plate + side plate + base ring + 2 cradles.
+- [hw] Cost of the roll: image PORTRAIT, 110 across x 195 tall. Part 120 dia -> outer 5 mm lit only as the turntable turns.
+- [fix] Cone check aimed at the part envelope outline (capped by image), not the whole image. Portrait light
+  under the turntable top blocks nothing.
+- [hw] build PASS: sweep min 4.00 mm, mass 1.20 kg, 2.44 N.m at 6 deg -> 2.1x. Envelope X429 x Y354 x Z436.
+- [todo] Measure: base disc dia + thickness, swivel axis height above base bottom, yoke arm width, cylinder dia/length, lens offset.
+
 ## 2026-11-21 (real dimensions)
 - [ref] Camera: Luckfox drawing "SC3336 3MP Camera (B)" - PCB 25x24x1.2, holes 21 x 13.5, lens d14,
   lens front -> PCB back 23.95, focus 10 cm..inf, 12 g. Lens axis ~4 mm off PCB centre (scaled from drawing).
