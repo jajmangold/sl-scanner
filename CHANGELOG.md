@@ -2,6 +2,17 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (pivot bearings)
+- [hw] Josh has KFL08 + KP08 units and skate bearings (608). Dims: KFL08 Simply Bearings table (48x27, bolts 36,
+  depth 12.5, flange 4, M4); KP08 Handson datasheet (L55 J42 A13 H15 H2 29, M4).
+- [decision] Arm pivot: printed 608 pockets 19 mm apart -> two KFL08 on a 60 mm block (~56 mm between inserts).
+  Why: metal seats (no PETG creep under 0.8 N.m), set screws lock the shaft axially (nothing did), ~3x less rock.
+- [code] Flanges flat on the block faces, bosses in pockets (bed-side pocket gets a 45 deg cone). Long axis X
+  clears the arm motor; TOWER_X -30 -> -36 clears the flange. Spacer between outer flange and tower.
+- [hw] build PASS, tightest sweep gap hub <-> kfl08_inner 3.00 mm (KFL_GAP = CLEAR). Envelope Y 354 -> 357.
+- [todo] Motor face now 12 mm behind the pulley plane: pulley needs ~20 mm of S57B shaft. MEASURE the shaft.
+- [todo] KP08 + skate bearings: turntable (shaft in KP08/KFL08, rim on 3 skate bearings) - not done.
+
 ## 2026-11-22 (arm + hub)
 - [decision] Arm bar 2020 -> 1/2" EMT. Why: head CG 82 mm beside the arm twists it; open 2020 profile is weak
   in torsion. Roll change THETA 0->90 at the part edge: 2020 163 um (J ASSUMED 1200 mm4) -> EMT 3.6 um. Lighter too.

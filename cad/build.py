@@ -126,32 +126,46 @@ def fixed_parts():
     f["tt_motor_pulley"] = moved(pulley(P.TT_MOTOR_TEETH, P.PULLEY_W, 5.0), V(mx, my, rim_z0))
 
     # pivot side, outboard of the arm plane along -Y:
-    #   arm bar | hub plate | hub pulley | gap | bearing block + motor plate | tower
+    #   arm tube | hub | hub pulley | gap | KFL08 | block + motor plate | KFL08 | tower
+    # Both KFL08 flanges lie flat on the block faces, bosses sunk in pockets; long axis along X
+    # (keeps them above the arm motor and clear of the tower).
     y_hub0 = P.ARM_Y - e / 2 - P.HUB_T
     y_pul0 = y_hub0 - P.AXIAL_GAP - P.PULLEY_W
-    y_blk1 = y_pul0 - P.AXIAL_GAP
+    y_blk1 = y_pul0 - P.KFL_GAP - P.KFL_FT
     y_blk0 = y_blk1 - P.BLOCK_L
-    y_tw0 = y_blk0 - e
+    y_tw1 = y_blk0 - P.KFL_FT
+    y_tw0 = y_tw1 - e
     cz = P.PART_CZ
-    f["tower"] = box(P.TOWER_X - e / 2, P.TOWER_X + e / 2, y_tw0, y_blk0, bz1, cz + 18)  # stands ON the outrigger
-    f["outrigger"] = box(P.TOWER_X - e / 2, P.TOWER_X + e / 2, y_tw0, -ry - e / 2, bz0, bz1)
+    tx0 = P.TOWER_X - e / 2
+    f["tower"] = box(tx0, P.TOWER_X + e / 2, y_tw0, y_tw1, bz1, cz + 18)  # stands ON the outrigger
+    f["outrigger"] = box(tx0, P.TOWER_X + e / 2, y_tw0, -ry - e / 2, bz0, bz1)
 
     am = math.radians(P.ARM_MOTOR_ANGLE)
     ax_, az_ = P.ARM_CD * math.cos(am), cz + P.ARM_CD * math.sin(am)
     sq23, ln23 = P.NEMA23
     plate_y0 = y_blk1 - 5
-    block = box(P.TOWER_X - e / 2, 18, y_blk0, y_blk1, cz - 18, cz + 18)
+    block = box(tx0, P.KFL_L / 2 + 2, y_blk0, y_blk1, cz - 18, cz + 18)
+    # the outer KFL08 flange overhangs the block's -Y face toward the tower: a spacer the
+    # tower bolts through, same footprint as the tower
+    spacer = box(tx0, P.TOWER_X + e / 2, y_tw1, y_blk0 + 0.01, cz - 18, cz + 18)
     mplate = box(ax_ - sq23 / 2, ax_ + sq23 / 2, plate_y0, y_blk1, az_ - sq23 / 2, az_ + sq23 / 2)
     web = box(0, ax_, plate_y0, y_blk1, az_, cz)          # ties the motor plate to the block
-    mount = block.fuse([mplate, web]).removeSplitter()
-    mount = mount.cut(cyl(P.B608[1], V(0, y_blk1 + 1, cz), V(0, -1, 0), P.B608[2] + 1))
+    mount = block.fuse([spacer, mplate, web]).removeSplitter()
+    rp = (P.KFL_W + 0.4) / 2
+    dp = P.KFL_T - P.KFL_FT + 0.2
+    mount = mount.cut(cyl(2 * rp, V(0, y_blk1 + 1, cz), V(0, -1, 0), dp + 1))
     # that pocket opens on the bed face: a 45 deg cone for its ceiling, not a flat step
-    r1, r2 = P.B608[1] / 2, (P.SHAFT_D + 1) / 2
-    mount = mount.cut(Part.makeCone(r1, r2, r1 - r2, V(0, y_blk1 - P.B608[2], cz), V(0, -1, 0)))
-    mount = mount.cut(cyl(P.B608[1], V(0, y_blk0 - 1, cz), V(0, 1, 0), P.B608[2] + 1))
+    r2 = (P.SHAFT_D + 1) / 2
+    mount = mount.cut(Part.makeCone(rp, r2, rp - r2, V(0, y_blk1 - dp, cz), V(0, -1, 0)))
+    mount = mount.cut(cyl(2 * rp, V(0, y_blk0 - 1, cz), V(0, 1, 0), dp + 1))
     mount = mount.cut(cyl(P.SHAFT_D + 1, V(0, y_blk0 - 1, cz), V(0, 1, 0), P.BLOCK_L + 2))
     mount = mount.cut(cyl(38.2, V(ax_, y_blk1 + 1, az_), V(0, -1, 0), 7))   # NEMA23 pilot
     f["arm_mount"] = mount
+    for name, yf, sgn in (("kfl08_inner", y_blk1, 1), ("kfl08_outer", y_blk0, -1)):
+        fl_ = box(-P.KFL_L / 2, P.KFL_L / 2, min(yf, yf + sgn * P.KFL_FT), max(yf, yf + sgn * P.KFL_FT),
+                  cz - P.KFL_W / 2, cz + P.KFL_W / 2)
+        boss = cyl(P.KFL_W, V(0, yf + sgn * 0.01, cz), V(0, -sgn, 0), P.KFL_T - P.KFL_FT)
+        f[name] = fl_.fuse(boss).removeSplitter().cut(cyl(P.SHAFT_D, V(0, yf - 30, cz), YAX, 60))
     f["arm_motor"] = box(ax_ - sq23 / 2, ax_ + sq23 / 2, plate_y0 - ln23, plate_y0,
                          az_ - sq23 / 2, az_ + sq23 / 2)
     f["arm_motor_pulley"] = moved(z_to_y(pulley(P.ARM_MOTOR_TEETH, P.PULLEY_W, 6.35)),

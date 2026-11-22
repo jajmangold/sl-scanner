@@ -122,14 +122,25 @@ HUB_DEPTH = 36.0   # SPEC  hub block depth along +Y. The head CG sits ~80 mm bes
 HUB_BELOW = 4.0    # SPEC  hub block below the arm tube envelope (wall under the tube channel)
 AXIAL_GAP = 4.0    # SPEC  between rotating and fixed layers along Y.
                    #       Also hub plate <-> arm motor pulley face (was 1 mm, caught by the sweep).
-BLOCK_L = 26.0     # SPEC  bearing block length along Y (two 608s + 12 mm between)
+BLOCK_L = 60.0     # SPEC  pivot block length along Y = KFL08 mount face to mount face.
+                   #       Was 26 with two printed-in 608s 19 mm apart: bearing play / bore slop
+                   #       x 250 mm lever. Now ~56 mm between bearing centres (~3x less rock).
+# KFL08 = 2-bolt flange unit, 8 mm self-aligning insert with set screws (Josh has them).
+# Simply Bearings table: a 48, e 36, b 27, z 12.5, g 4. Flange flat on the block, boss in a pocket.
+KFL_L, KFL_W, KFL_BOLTS = 48.0, 27.0, 36.0   # VENDOR  length, width, bolt centres (M4)
+KFL_T, KFL_FT = 12.5, 4.0                    # VENDOR  overall depth, flange thickness
+KFL_GAP = 3.0      # SPEC  inner KFL08 flange face <-> hub pulley face (moving vs fixed: >= CLEAR)
+# KP08 = pillow block, same insert (Handson datasheet): L 55, J 42 bolts, A 13, H 15 to centre,
+# H2 29 overall, M4. Spare - candidate for the turntable shaft.
+KP08 = dict(L=55.0, J=42.0, A=13.0, H=15.0, H1=5.0, H2=29.0)   # VENDOR
 ARM_DROP = PROJ_HALF + 1.0 + 8.0 + EXT  # DERIVED  arm bar sits this far "below" the optical axis
                                        #          (1 mm air + SADDLE_T floor plate)
 SADDLE_T = 8.0     # SPEC
 BASE_Z = -70.0     # SPEC  top of the base frame
 BASE_RAIL_Y = 60.0  # SPEC  base rails at +/- this
 BASE_X = 110.0     # SPEC  base crossbars at +/- this
-TOWER_X = -30.0    # SPEC  tower sits behind the pivot so the arm motor fits in front
+TOWER_X = -36.0    # SPEC  tower sits behind the pivot so the arm motor fits in front;
+                   #       -36 clears the KFL08 flange (x +-24)
 
 # --- printing ---------------------------------------------------------------
 PRINT_BED = (245.0, 245.0, 240.0)  # VENDOR  QIDI Q1 Pro build volume
