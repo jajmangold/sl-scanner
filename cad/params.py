@@ -71,6 +71,17 @@ CAM_MASS = 0.07               # ASSUMED  camera 12 g (VENDOR) + Luckfox + cable
 # --- extrusion / hardware ---------------------------------------------------
 EXT = 20.0         # VENDOR  2020 V-slot
 EXT_KG_M = 0.50    # VENDOR  2020, approx
+EXT_I = 6982.0     # VENDOR  2020 bending, mm^4
+EXT_J = 1200.0     # ASSUMED 2020 torsion constant, mm^4 (open profile; Bosch/item ~0.12..0.15 cm^4)
+ALU_E, ALU_G = 69000.0, 26000.0      # MPa
+# ARM = 1/2" EMT, not 2020: closed tube, ~10x the torsion stiffness. The head CG sits ~90 mm
+# beside the arm, so gravity TWISTS the arm at THETA=0 and bends it sideways at 90. With 2020
+# that roll change was 75..210 um at the part edge - as big as the whole calibration budget.
+EMT_OD = 17.93     # VENDOR  1/2" EMT
+EMT_WALL = 1.07    # VENDOR
+EMT_KG_M = 0.45    # VENDOR  ~0.30 lb/ft
+STEEL_E, STEEL_G = 200000.0, 79000.0  # MPa
+ARM_POSE_MAX = 20.0  # SPEC  um: head roll change THETA 0->90 from arm compliance, at the part edge
 SHAFT_D = 8.0      # VENDOR  8 mm shaft in 608s
 B608 = (8.0, 22.0, 7.0)   # VENDOR  608 bore, OD, width
 PETG_DENS = 1.27e-6       # VENDOR  kg/mm^3
@@ -104,7 +115,11 @@ S57B_TORQUE = 1.0              # ASSUMED  usable N.m, conservative for the S57B
 # --- layout ------------------------------------------------------------------
 ARM_GAP = 20.0     # SPEC  turntable edge -> inner face of the arm bar
 ARM_Y = -(TT_D / 2 + ARM_GAP + EXT / 2)   # DERIVED  arm bar centre plane
-HUB_T = 6.0        # SPEC  hub plate thickness
+HUB_T = 6.0        # SPEC  hub -Y face -> arm tube envelope (sets the arm plane)
+HUB_DEPTH = 36.0   # SPEC  hub block depth along +Y. The head CG sits ~80 mm beside the arm:
+                   #       0.8 N.m about X bends the hub across its depth. A 6 mm plate gave
+                   #       8 mrad at the arm root = 1.7 mm at the part edge (topopt.py --solid-only).
+HUB_BELOW = 4.0    # SPEC  hub block below the arm tube envelope (wall under the tube channel)
 AXIAL_GAP = 4.0    # SPEC  between rotating and fixed layers along Y.
                    #       Also hub plate <-> arm motor pulley face (was 1 mm, caught by the sweep).
 BLOCK_L = 26.0     # SPEC  bearing block length along Y (two 608s + 12 mm between)

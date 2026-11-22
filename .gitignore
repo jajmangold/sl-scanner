@@ -8,4 +8,6 @@ scans/
 *.FCBak
 cad/report.txt
 cad/stl/
-cad/topo_run.log
+cad/*.log
+cad/hub_loads.json
+cad/hub_topo.json

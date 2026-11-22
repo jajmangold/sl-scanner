@@ -1,7 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Topology optimisation of the projector clamp. Host Python (numpy/scipy), not FreeCAD.
+"""Topology optimisation of printed parts: the projector CLAMP and the arm HUB.
+Host Python (numpy/scipy/pyamg/contourpy), not FreeCAD.
 
-    python topopt.py [--vf 0.35] [--h 3.0] [--iters 80]
+    python topopt.py --part clamp [--vf 0.25]     (~20 min)
+    python topopt.py --part hub   [--vf 0.25]     (needs hub_loads.json from build.py)
+    python topopt.py --part hub --solid-only      (just the solid part's stiffness)
+
+Hub: same method, columns along Y (it prints plate-down). Fixed at the flange, rigid tie to
+the tube channel, loads = mass + CG of everything it carries, THETA 0/45/90.
 
 Method: SIMP (p=3), 8-node hex FE on a voxel grid of the clamp, density filter, OC update.
 - EXTRUSION constraint: one design variable per vertical (x, y) column of the floor + cradles.
@@ -142,12 +148,24 @@ def hex_k(hx, hy, hz):
     return K
 
 
+def node_touch(M):
+    """cell mask (nx,ny,nz) -> node mask (nx+1,ny+1,nz+1): node is a corner of a True cell"""
+    nx, ny, nz = M.shape
+    out = np.zeros((nx + 1, ny + 1, nz + 1), bool)
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                out[a:a + nx, b:b + ny, c:c + nz] |= M
+    return out
+
+
 class Model:
-    def __init__(self, g, vx):
-        self.g, self.vx = g, vx
-        nx, ny, nz = vx["nx"], vx["ny"], vx["nz"]
-        hx, hy, hz = vx["hx"], vx["hy"], vx["hz"]
-        ei, ej, ek = np.nonzero(vx["clamp"])
+    """Hex-voxel FE with one RBE2 rigid body (6 master dofs) tied to `tie` nodes.
+    pb: origin, h, n, solid, tie(model), sup(model), master, loads(model) -> reduced F columns."""
+
+    def __init__(self, pb):
+        (x0, y0, z0), (hx, hy, hz), (nx, ny, nz) = pb["origin"], pb["h"], pb["n"]
+        ei, ej, ek = np.nonzero(pb["solid"])
         self.ne = len(ei)
         self.eij = (ei, ej, ek)
         off = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
@@ -160,51 +178,27 @@ class Model:
         k_ = used // ((nx + 1) * (ny + 1))
         r = used % ((nx + 1) * (ny + 1))
         j_, i_ = r // (nx + 1), r % (nx + 1)
-        self.xyz = np.stack([g["x0"] + i_ * hx, g["ys0"] + j_ * hy, g["zf0"] + k_ * hz], 1)
+        self.ijk = (i_, j_, k_)
+        self.xyz = np.stack([x0 + i_ * hx, y0 + j_ * hy, z0 + k_ * hz], 1)
         self.edof = (3 * enodes[:, :, None] + np.arange(3)).reshape(-1, 24)
         self.iK = np.repeat(self.edof, 24, 1).ravel()
         self.jK = np.tile(self.edof, 24).ravel()
         self.k0 = hex_k(hx, hy, hz)
 
-        # contact nodes: shared between a clamp cell and a projector cell
-        pi, pj, pk = np.nonzero(vx["proj"])
-        pn = np.unique(np.concatenate([gid(pi + o[0], pj + o[1], pk + o[2]) for o in off]))
-        contact = np.isin(used, pn)
-        # supports: underside nodes inside the bar footprints (node within a passive bar cell)
-        bars = vx["bars"]
-        sup = np.zeros(self.nn, bool)
-        bot = k_ == 0
-        for di in (0, 1):
-            for dj in (0, 1):
-                ii, jj = i_ - di, j_ - dj
-                ok = (ii >= 0) & (ii < nx) & (jj >= 0) & (jj < ny)
-                sup[bot & ok] |= bars[ii[bot & ok], jj[bot & ok]]
-        contact &= ~sup
-        self.contact = contact
-        # camera load nodes: top of the floor inside the camera pad
-        nf = vx["nfloor"]
-        cam = np.zeros(self.nn, bool)
-        top = k_ == nf
-        for di in (0, 1):
-            for dj in (0, 1):
-                ii, jj = i_ - di, j_ - dj
-                ok = (ii >= 0) & (ii < nx) & (jj >= 0) & (jj < ny) & top
-                cam[ok] |= vx["campad"][ii[ok], jj[ok]]
-        self.cam = np.nonzero(cam)[0]
-
-        # RBE2: reduced dofs = free non-contact node dofs + 6 master dofs
-        self.rm = np.array([g["xc"], g["axis_y"], g["cz"]])   # projector centre = master
-        free_nodes = np.nonzero(~sup & ~contact)[0]
+        sup = pb["sup"](self)
+        tie = pb["tie"](self) & ~sup
+        self.rm = np.asarray(pb["master"], float)
+        free_nodes = np.nonzero(~sup & ~tie)[0]
         nfree = 3 * len(free_nodes)
         rows, cols, vals = [], [], []
         fd = (3 * free_nodes[:, None] + np.arange(3)).ravel()
         rows.append(fd)
         cols.append(np.arange(nfree))
         vals.append(np.ones(nfree))
-        cn = np.nonzero(contact)[0]
+        cn = np.nonzero(tie)[0]
         d = self.xyz[cn] - self.rm
-        m = nfree
-        for comp in range(3):                     # translations
+        m = self.m = nfree
+        for comp in range(3):
             rows.append(3 * cn + comp)
             cols.append(np.full(len(cn), m + comp))
             vals.append(np.ones(len(cn)))
@@ -217,19 +211,8 @@ class Model:
         self.nred = nfree + 6
         self.T = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
                                shape=(3 * self.nn, self.nred))
-        # loads (reduced): projector weight on the master, camera weight on its pad nodes
-        self.F = []
-        for gvec in (np.array([0, 0, -1.0]), np.array([-1.0, 0, 0])):   # THETA 0, 90
-            f = np.zeros(3 * self.nn)
-            fc = P.CAM_MASS * G * gvec / max(1, len(self.cam))
-            for comp in range(3):
-                f[3 * self.cam + comp] += fc[comp]
-            fr = self.T.T @ f
-            fr[m:m + 3] += P.PROJ_MASS * G * gvec
-            self.F.append(fr)
-        self.F = np.stack(self.F, 1)
+        self.F = np.stack(pb["loads"](self), 1)
         self.U0 = None
-        # near-nullspace (rigid body modes) for the AMG
         Bn = np.zeros((3 * self.nn, 6))
         dx = self.xyz - self.rm
         for comp in range(3):
@@ -241,7 +224,17 @@ class Model:
         self.B[:nfree] = Bn[fd]
         self.B[m:m + 6] = np.eye(6)
         print(f"FE: {self.ne} elements, {self.nn} nodes, {self.nred} reduced dofs, "
-              f"{contact.sum()} contact, {sup.sum()} support, {len(self.cam)} camera nodes")
+              f"{tie.sum()} tied, {sup.sum()} supported")
+
+    def node_mask(self, M):
+        i_, j_, k_ = self.ijk
+        return node_touch(M)[i_, j_, k_]
+
+    def reduced(self, f_nodal=None, F=(0, 0, 0), M=(0, 0, 0)):
+        fr = np.zeros(self.nred) if f_nodal is None else self.T.T @ f_nodal
+        fr[self.m:self.m + 3] += F
+        fr[self.m + 3:self.m + 6] += M
+        return fr
 
     def solve(self, E):
         K = sp.csr_matrix((np.outer(E, self.k0.ravel()).ravel(), (self.iK, self.jK)),
@@ -249,13 +242,10 @@ class Model:
         Kr = (self.T.T @ K @ self.T).tocsc()
         Kr = ((Kr + Kr.T) / 2).tocsr()
         ml = pyamg.smoothed_aggregation_solver(Kr, B=self.B, max_coarse=500)
-        M = ml.aspreconditioner(cycle="V")
+        Mp = ml.aspreconditioner(cycle="V")
         U = np.zeros_like(self.F) if self.U0 is None else self.U0.copy()
         for c in range(self.F.shape[1]):
-            res = []
-            U[:, c] = pyamg.krylov.cg(Kr, self.F[:, c], x0=U[:, c], tol=1e-9, M=M, maxiter=2000,
-                                      residuals=res)[0]
-            self.its = len(res)
+            U[:, c] = pyamg.krylov.cg(Kr, self.F[:, c], x0=U[:, c], tol=1e-9, M=Mp, maxiter=2000)[0]
         self.U0 = U
         return U, self.T @ U
 
@@ -267,57 +257,164 @@ class Model:
             out += np.einsum("ij,jk,ik->i", ue, self.k0, ue)
         return out
 
-    def metrics(self, Ur, Uf):
-        """projector rigid motion, camera pad motion, and the camera-relative-to-projector
-        motion change between THETA=0 and 90 (what the calibration sees)."""
-        m = self.nred - 6
-        rel = []
-        out = {}
+    def master_motion(self, Ur, c):
+        return Ur[self.m:self.m + 3, c], Ur[self.m + 3:self.m + 6, c]
+
+
+# ------------------------------------------------------------------ problems
+def gvec(theta):
+    """gravity direction in the head frame at arm angle THETA"""
+    t = math.radians(theta)
+    return np.array([-math.sin(t), 0.0, -math.cos(t)])
+
+
+def clamp_problem(h):
+    g = geometry()
+    vx = voxelise(g, h)
+    nx, ny, nz = vx["nx"], vx["ny"], vx["nz"]
+    bars3 = np.zeros((nx, ny, nz), bool)
+    bars3[:, :, 0] = vx["bars"]
+    nf = vx["nfloor"]
+    pad3 = np.zeros((nx, ny, nz), bool)
+    pad3[:, :, nf - 1] = vx["campad"]
+
+    def sup(mdl):
+        return mdl.node_mask(bars3) & (mdl.ijk[2] == 0)
+
+    def tie(mdl):
+        return mdl.node_mask(vx["proj"])
+
+    def loads(mdl):
+        cam = np.nonzero(mdl.node_mask(pad3) & (mdl.ijk[2] == nf))[0]
+        mdl.cam = cam
+        out = []
+        for th in (0, 90):
+            f = np.zeros(3 * mdl.nn)
+            fc = P.CAM_MASS * G * gvec(th) / max(1, len(cam))
+            for comp in range(3):
+                f[3 * cam + comp] += fc[comp]
+            out.append(mdl.reduced(f, F=P.PROJ_MASS * G * gvec(th)))
+        return out
+
+    def metrics(mdl, Ur, Uf):
+        """projector rigid motion, camera pad motion, camera-relative-to-projector change 0->90"""
+        rel, out = [], {}
         for c, name in enumerate(("theta0", "theta90")):
-            um, w = Ur[m:m + 3, c], Ur[m + 3:m + 6, c]
-            cam = Uf.reshape(-1, 3, Uf.shape[1])[self.cam, :, c]
-            rc = self.xyz[self.cam].mean(0)
-            rig = um + np.cross(w, rc - self.rm)
-            r = cam.mean(0) - rig
+            um, w = mdl.master_motion(Ur, c)
+            cam = Uf.reshape(-1, 3, Uf.shape[1])[mdl.cam, :, c]
+            rc = mdl.xyz[mdl.cam].mean(0)
+            r = cam.mean(0) - (um + np.cross(w, rc - mdl.rm))
             rel.append(r)
             out[name] = dict(proj_um=float(np.linalg.norm(um) * 1e3),
                              proj_arcsec=float(np.linalg.norm(w) * 206265),
                              cam_um=float(np.linalg.norm(cam.mean(0)) * 1e3),
                              cam_rel_proj_um=float(np.linalg.norm(r) * 1e3))
         out["cam_rel_change_0_to_90_um"] = float(np.linalg.norm(rel[0] - rel[1]) * 1e3)
-        dw = Ur[m + 3:m + 6, 0] - Ur[m + 3:m + 6, 1]
+        dw = mdl.master_motion(Ur, 0)[1] - mdl.master_motion(Ur, 1)[1]
         out["proj_tilt_change_0_to_90_arcsec"] = float(np.linalg.norm(dw) * 206265)
         return out
 
+    return dict(origin=(g["x0"], g["ys0"], g["zf0"]), h=(vx["hx"], vx["hy"], vx["hz"]),
+                n=(nx, ny, nz), solid=vx["clamp"], sup=sup, tie=tie, loads=loads, metrics=metrics,
+                master=(g["xc"], g["axis_y"], g["cz"]), col_axis=2, passive2d=vx["passive"],
+                extrude=[g["zf0"], g["z1"]], out="clamp_topo.json")
+
+
+def hub_problem(h):
+    """Hub plate (XZ, HUB_T along Y), printed plate-down -> columns along Y.
+    Hub = block HUB_DEPTH deep with the arm tube in a channel through it.
+    Fixed: flange footprint on the -Y face (flange + pulley + shaft + belt are stiff).
+    Rigid tie: the channel wall (EMT is steel); everything else on the arm hangs off it.
+    Loads from hub_loads.json (build.py writes it): mass + CG of every moving part but the hub."""
+    L = json.load(open(os.path.join(HERE, "hub_loads.json")))
+    e, cz = P.EXT, P.PART_CZ
+    fl = P.pitch_d(P.ARM_TEETH) + 4
+    bar_z0 = cz - P.ARM_DROP
+    y_hub0 = P.ARM_Y - e / 2 - P.HUB_T
+    to = P.EMT_OD / 2
+    ty, tz = P.ARM_Y - e / 2 + to + 0.05, bar_z0 + e - to - 0.05      # arm tube axis
+    rc = (P.EMT_OD + 0.3) / 2
+    x0, x1, z0, z1 = -40.0, fl / 2 + 2, bar_z0 - P.HUB_BELOW, cz + fl / 2 + 2
+    nx, ny, nz = round((x1 - x0) / h), round(P.HUB_DEPTH / h), round((z1 - z0) / h)
+    hx, hy, hz = (x1 - x0) / nx, P.HUB_DEPTH / ny, (z1 - z0) / nz
+    xe, ze = x0 + np.arange(nx) * hx, z0 + np.arange(nz) * hz
+    XE, ZE = np.meshgrid(xe, ze, indexing="ij")
+    qx = np.clip(0, XE, XE + hx)              # nearest point of each cell to the shaft axis
+    qz = np.clip(cz, ZE, ZE + hz)
+    flange = np.hypot(qx, qz - cz) < fl / 2 + 0.5
+    band = (ZE < tz + rc + 5) & (ZE + hz > tz - rc - 5)      # tube clamp walls stay
+    passive = flange | band
+    yc = y_hub0 + (np.arange(ny) + 0.5) * hy
+    zc = z0 + (np.arange(nz) + 0.5) * hz
+    _, YC, ZC = np.meshgrid(np.zeros(nx), yc, zc, indexing="ij")
+    dy, dz = YC - ty, ZC - tz
+    chan = (np.hypot(dy, dz) < rc) | ((-dy >= np.abs(dz)) & (-dy + np.abs(dz) < rc * math.sqrt(2)))
+    solid = ~chan
+    master = (float((x0 + x1) / 2), ty, tz)
+
+    def sup(mdl):
+        x, z = mdl.xyz[:, 0], mdl.xyz[:, 2]
+        return (mdl.ijk[1] == 0) & (np.hypot(x, z - cz) <= fl / 2)
+
+    def tie(mdl):
+        return mdl.node_mask(chan)
+
+    thetas = (0, 45, 90)
+
+    def loads(mdl):
+        com = np.array(L["com"])
+        out = []
+        for th in thetas:
+            F = L["mass_kg"] * G * gvec(th)
+            out.append(mdl.reduced(F=F, M=np.cross(com - mdl.rm, F)))
+        return out
+
+    def metrics(mdl, Ur, Uf):
+        out = {}
+        for c, th in enumerate(thetas):
+            um, w = mdl.master_motion(Ur, c)
+            out[f"theta{th}"] = dict(arm_root_um=float(np.linalg.norm(um) * 1e3),
+                                     arm_root_urad=float(np.linalg.norm(w) * 1e6))
+        dw = mdl.master_motion(Ur, 0)[1] - mdl.master_motion(Ur, 2)[1]
+        out["arm_root_rot_change_0_to_90_urad"] = float(np.linalg.norm(dw) * 1e6)
+        out["at_part_edge_um"] = float(np.linalg.norm(dw) * (P.WD + P.PART_D / 2) * 1e3)
+        return out
+
+    y_pul0 = y_hub0 - P.AXIAL_GAP - P.PULLEY_W
+    return dict(origin=(x0, y_hub0, z0), h=(hx, hy, hz), n=(nx, ny, nz), solid=solid, sup=sup,
+                tie=tie, loads=loads, metrics=metrics, master=master, col_axis=1,
+                passive2d=passive, extrude=[y_pul0, y_hub0 + P.HUB_DEPTH], out="hub_topo.json")
+
 
 # ------------------------------------------------------------------ optimise
-def optimise(a):
-    g = geometry()
-    vx = voxelise(g, a.h)
-    mdl = Model(g, vx)
-    nx, ny = vx["nx"], vx["ny"]
-    ei, ej, _ = mdl.eij
-    col_of = ei * ny + ej                               # column id per element
-    passive_col = vx["passive"].ravel()
-    design_cols = np.nonzero(~passive_col & np.bincount(col_of, minlength=nx * ny).astype(bool))[0]
-    dindex = -np.ones(nx * ny, int)
+def optimise(pb, a):
+    mdl = Model(pb)
+    ax = pb["col_axis"]
+    n = pb["n"]
+    pl = [d for d in range(3) if d != ax]               # the two in-plane axes
+    na, nb = n[pl[0]], n[pl[1]]
+    e3 = mdl.eij
+    col_of = e3[pl[0]] * nb + e3[pl[1]]
+    has = np.bincount(col_of, minlength=na * nb).astype(bool)
+    passive_col = pb["passive2d"].ravel()
+    design_cols = np.nonzero(~passive_col & has)[0]
+    dindex = -np.ones(na * nb, int)
     dindex[design_cols] = np.arange(len(design_cols))
-    edes = dindex[col_of]                               # design var per element, -1 = passive
+    edes = dindex[col_of]
     nd = len(design_cols)
-    ncell = np.bincount(edes[edes >= 0], minlength=nd).astype(float)   # cells per column
+    ncell = np.bincount(edes[edes >= 0], minlength=nd).astype(float)
 
-    # 2-D density filter over design columns
-    ci, cj = design_cols // ny, design_cols % ny
-    rmin = a.rmin / ((vx["hx"] + vx["hy"]) / 2)
+    ci, cj = design_cols // nb, design_cols % nb
+    ha, hb = pb["h"][pl[0]], pb["h"][pl[1]]
     rows, cols, vals = [], [], []
     lut = {(i, j): k for k, (i, j) in enumerate(zip(ci, cj))}
-    rr = int(math.ceil(rmin))
+    ra, rb_ = int(math.ceil(a.rmin / ha)), int(math.ceil(a.rmin / hb))
     for k, (i, j) in enumerate(zip(ci, cj)):
-        for di in range(-rr, rr + 1):
-            for dj in range(-rr, rr + 1):
+        for di in range(-ra, ra + 1):
+            for dj in range(-rb_, rb_ + 1):
                 q = lut.get((i + di, j + dj))
                 if q is not None:
-                    w = rmin - math.hypot(di, dj)
+                    w = a.rmin - math.hypot(di * ha, dj * hb)
                     if w > 0:
                         rows.append(k)
                         cols.append(q)
@@ -330,25 +427,23 @@ def optimise(a):
         rho[edes >= 0] = xt[edes[edes >= 0]]
         return rho
 
-    # baseline: everything solid
     t0 = time.time()
-    Ur, Uf = mdl.solve(np.full(mdl.ne, E0 / E0) * E0)
+    Ur, Uf = mdl.solve(np.full(mdl.ne, E0))
     c_solid = float((mdl.F * Ur).sum())
-    m_solid = mdl.metrics(Ur, Uf)
+    m_solid = pb["metrics"](mdl, Ur, Uf)
     print(f"solid: compliance {c_solid:.4g} N.mm  ({time.time() - t0:.1f} s per solve)")
+    print(json.dumps(m_solid))
 
     x = np.full(nd, a.vf)
-    vtot = (ncell).sum()
-    hist = []
+    vtot = ncell.sum()
+    it = 0
     for it in range(a.iters):
         xt = (H @ x) / Hs
         rho = densities(xt)
-        E = EMIN + rho ** 3 * (E0 - EMIN)
-        Ur, Uf = mdl.solve(E)
+        Ur, Uf = mdl.solve(EMIN + rho ** 3 * (E0 - EMIN))
         c = float((mdl.F * Ur).sum())
         dce = -3 * rho ** 2 * (E0 - EMIN) * mdl.ce(Uf)
-        dc_col = np.bincount(edes[edes >= 0], weights=dce[edes >= 0], minlength=nd)
-        dc = H.T @ (dc_col / Hs)
+        dc = H.T @ (np.bincount(edes[edes >= 0], weights=dce[edes >= 0], minlength=nd) / Hs)
         dv = H.T @ (ncell / Hs)
         l1, l2, move = 0.0, 1e12, 0.2
         while (l2 - l1) / (l1 + l2 + 1e-30) > 1e-6:
@@ -361,42 +456,43 @@ def optimise(a):
                 l2 = lm
         ch = float(np.abs(xn - x).max())
         x = xn
-        hist.append(c)
-        print(f"  it {it:3d}  c/c_solid {c / c_solid:6.3f}  vol {((H @ x) / Hs * ncell).sum() / vtot:.3f}  change {ch:.3f}")
+        print(f"  it {it:3d}  c/c_solid {c / c_solid:6.3f}  change {ch:.3f}")
         if it > 20 and ch < 0.01:
             break
 
-    # threshold, drop islands not tied to a passive column, re-evaluate binary design
+    # threshold, drop islands not tied to a passive column, re-evaluate the binary design
     xt = (H @ x) / Hs
-    keep = np.zeros(nx * ny, bool)
+    keep = np.zeros(na * nb, bool)
     keep[passive_col] = True
     keep[design_cols[xt > 0.5]] = True
-    keep &= np.bincount(col_of, minlength=nx * ny).astype(bool)
-    lab, nlab = ndi.label(keep.reshape(nx, ny))
-    good = np.unique(lab[vx["passive"] & (lab > 0)])
+    keep &= has
+    lab, _ = ndi.label(keep.reshape(na, nb))
+    good = np.unique(lab[pb["passive2d"] & (lab > 0)])
     keep2d = np.isin(lab, good)
     xb = keep2d.ravel()[design_cols].astype(float)
     Ur, Uf = mdl.solve(EMIN + densities(xb) * (E0 - EMIN))
     c_bin = float((mdl.F * Ur).sum())
-    m_bin = mdl.metrics(Ur, Uf)
-    cells_solid = mdl.ne
-    cells_bin = int((densities(xb) > 0.5).sum())
-    return g, vx, keep2d, dict(
-        vf=a.vf, h=a.h, rmin=a.rmin, E_MPa=E0, iters=len(hist),
-        clamp_volume_kept=cells_bin / cells_solid,
+    return keep2d, dict(
+        vf=a.vf, h=a.h, rmin=a.rmin, E_MPa=E0, iters=it + 1,
+        part_volume_kept=float((densities(xb) > 0.5).sum() / mdl.ne),
         design_volume_kept=float((xb * ncell).sum() / vtot),
-        compliance_ratio=c_bin / c_solid, solid=m_solid, optimised=m_bin)
+        compliance_ratio=c_bin / c_solid, solid=m_solid, optimised=pb["metrics"](mdl, Ur, Uf))
 
 
-def polygons(g, vx, keep2d):
-    """Smoothed outline of the kept columns -> closed polygons with nesting depth."""
-    nx, ny, hx, hy = vx["nx"], vx["ny"], vx["hx"], vx["hy"]
-    f = np.zeros((nx + 2, ny + 2))
+def polygons(pb, keep2d):
+    """Smoothed outline of the kept columns in the plane normal to the column axis, as closed
+    polygons with nesting depth (even = solid outline, odd = hole)."""
+    ax = pb["col_axis"]
+    pl = [d for d in range(3) if d != ax]
+    na, nb = keep2d.shape
+    ha, hb = pb["h"][pl[0]], pb["h"][pl[1]]
+    oa, ob = pb["origin"][pl[0]], pb["origin"][pl[1]]
+    f = np.zeros((na + 2, nb + 2))
     f[1:-1, 1:-1] = keep2d
     f = ndi.gaussian_filter(f, 0.6)
-    f[1:-1, 1:-1][vx["passive"]] = 1.0          # passive outlines stay exact-ish
-    xs = g["x0"] + (np.arange(-1, nx + 1) + 0.5) * hx
-    ys = g["ys0"] + (np.arange(-1, ny + 1) + 0.5) * hy
+    f[1:-1, 1:-1][pb["passive2d"]] = 1.0
+    xs = oa + (np.arange(-1, na + 1) + 0.5) * ha
+    ys = ob + (np.arange(-1, nb + 1) + 0.5) * hb
     lines = contour_generator(xs, ys, f.T).lines(0.5)
     polys = [ln[:-1] if np.allclose(ln[0], ln[-1]) else ln for ln in lines if len(ln) >= 4]
 
@@ -407,28 +503,36 @@ def polygons(g, vx, keep2d):
         c = ((py > y) != (qy > y)) & (x < (qx - px) * (y - py) / (qy - py + 1e-300) + px)
         return bool(c.sum() % 2)
 
-    out = []
-    for i, p in enumerate(polys):
-        depth = sum(inside(p[0], q) for j, q in enumerate(polys) if j != i)
-        out.append(dict(depth=depth, pts=np.round(p, 3).tolist()))
-    return out
+    return [dict(depth=sum(inside(p[0], q) for j, q in enumerate(polys) if j != i),
+                 pts=np.round(p, 3).tolist()) for i, p in enumerate(polys)]
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vf", type=float, default=0.35, help="volume fraction kept, of the DESIGN columns")
-    ap.add_argument("--h", type=float, default=3.0, help="voxel size, mm")
+    ap.add_argument("--part", choices=("clamp", "hub"), default="clamp")
+    ap.add_argument("--vf", type=float, default=0.25, help="volume fraction kept, of the DESIGN columns")
+    ap.add_argument("--h", type=float, default=None, help="voxel size, mm (clamp 3, hub 2)")
     ap.add_argument("--rmin", type=float, default=7.0, help="filter radius, mm (~min wall)")
-    ap.add_argument("--iters", type=int, default=80)
-    ap.add_argument("--out", default=os.path.join(HERE, "clamp_topo.json"))
+    ap.add_argument("--iters", type=int, default=60)
+    ap.add_argument("--solid-only", action="store_true", help="just report the solid part")
     a = ap.parse_args()
-    g, vx, keep2d, rep = optimise(a)
-    rep["polygons"] = polygons(g, vx, keep2d)
-    rep["z"] = [g["zf0"], g["z1"]]
-    json.dump(rep, open(a.out, "w"), indent=1)
-    show = {k: v for k, v in rep.items() if k != "polygons"}
-    print(json.dumps(show, indent=1))
-    print("wrote", a.out, len(rep["polygons"]), "polygons")
+    a.h = a.h or {"clamp": 3.0, "hub": 2.0}[a.part]
+    pb = (clamp_problem if a.part == "clamp" else hub_problem)(a.h)
+    if a.solid_only:
+        mdl = Model(pb)
+        Ur, Uf = mdl.solve(np.full(mdl.ne, E0))
+        print("compliance", float((mdl.F * Ur).sum()))
+        print(json.dumps(pb["metrics"](mdl, Ur, Uf), indent=1))
+        return
+    keep2d, rep = optimise(pb, a)
+    rep["part"] = a.part
+    rep["axis"] = "xyz"[pb["col_axis"]]
+    rep["extrude"] = pb["extrude"]
+    rep["polygons"] = polygons(pb, keep2d)
+    out = os.path.join(HERE, pb["out"])
+    json.dump(rep, open(out, "w"), indent=1)
+    print(json.dumps({k: v for k, v in rep.items() if k != "polygons"}, indent=1))
+    print("wrote", out, len(rep["polygons"]), "polygons")
 
 
 if __name__ == "__main__":

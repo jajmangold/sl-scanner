@@ -2,6 +2,19 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (arm + hub)
+- [decision] Arm bar 2020 -> 1/2" EMT. Why: head CG 82 mm beside the arm twists it; open 2020 profile is weak
+  in torsion. Roll change THETA 0->90 at the part edge: 2020 163 um (J ASSUMED 1200 mm4) -> EMT 3.6 um. Lighter too.
+- [code] build check 7: arm roll change at the part edge <= ARM_POSE_MAX 20 um. build writes hub_loads.json.
+- [hw] topopt.py --part hub --solid-only: 6 mm hub plate bent 8.1 mrad at the arm root = 1.7 mm at the part edge.
+  THE weak link, not the clamp or the arm.
+- [fix] Hub -> 36 mm deep block, EMT slides through a teardrop channel (prints -Y up, no supports).
+  98 urad = 21 um at the part edge. +0.14 kg on the pivot, torque unchanged (2.4x).
+- [decision] Hub NOT topology-optimised: vf 0.4 removed only 18% (flange + tube walls are passive) and cost 40%
+  stiffness (21 -> 32 um). Mass on the pivot buys nothing. --part hub stays for re-runs.
+- [code] topopt.py generic: Model(problem), clamp_problem / hub_problem. Clamp solid result reproduced exactly.
+- [todo] Hub model fixes the flange rigid. Real chain adds pulley flange, shaft, 608 play + short (19 mm) span.
+
 ## 2026-11-22 (topology optimisation)
 - [code] cad/topopt.py: SIMP p=3 on 8-node hex voxels (3 mm) of the clamp, pyamg-CG, OC + 7 mm density filter.
   EXTRUSION constraint (1 var per vertical column) -> walls vertical -> support-free. Projector = rigid body (RBE2)

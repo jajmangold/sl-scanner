@@ -13,6 +13,7 @@ Checks
   3. arm sweep THETA_MIN..THETA_MAX: every moving part keeps CLEAR from every fixed part
   4. nothing blocks the projector light cone or the camera view cone, at any angle
   5. gravity torque on the arm motor, with margin
+  7. arm stiffness: head roll change between THETA 0 and 90 at the part edge
   6. every printed part prints with NO supports (no down-facing surface past OVERHANG_MAX
      except the bed face) and fits the bed
 """
@@ -78,6 +79,15 @@ def teardrop_y(d, cx, cz, y0, length):
     kite = Part.Face(Part.makePolygon([V(cx + k, y0, cz + k), V(cx, y0, cz + r * math.sqrt(2)),
                                        V(cx - k, y0, cz + k), V(cx, y0, cz), V(cx + k, y0, cz + k)]))
     return cyl(d, V(cx, y0, cz), YAX, length).fuse(kite.extrude(V(0, length, 0))).removeSplitter()
+
+
+def teardrop_x(d, cy, cz, x0, length):
+    """Hole along +X for a part printed with -Y up: circle + 45 deg roof pointing -Y."""
+    r = d / 2
+    k = r * math.sqrt(0.5)
+    kite = Part.Face(Part.makePolygon([V(x0, cy - k, cz + k), V(x0, cy - r * math.sqrt(2), cz),
+                                       V(x0, cy - k, cz - k), V(x0, cy, cz), V(x0, cy - k, cz + k)]))
+    return cyl(d, V(x0, cy, cz), V(1, 0, 0), length).fuse(kite.extrude(V(length, 0, 0))).removeSplitter()
 
 
 def pyramid(apex, corners):
@@ -157,17 +167,25 @@ def moving_parts(lay):
     e, cz = P.EXT, P.PART_CZ
     c = P.WD + P.PROJ_L / 2                      # crossbar under the projector's middle
     bar_z0 = cz - P.ARM_DROP
-    m["arm_bar"] = box(-40, c - e / 2, P.ARM_Y - e / 2, P.ARM_Y + e / 2, bar_z0, bar_z0 + e)
+    # EMT arm in the old 2020 envelope: touching (0.05 gap) the hub plate face and the clamp floor
+    to = P.EMT_OD / 2
+    m["arm_tube"] = cyl(P.EMT_OD, V(-40, P.ARM_Y - e / 2 + to + 0.05, bar_z0 + e - to - 0.05),
+                        V(1, 0, 0), c - e / 2 + 40)
     m["cross_bar"] = box(c - e / 2, c + e / 2, P.ARM_Y - e / 2, P.BASELINE + 25, bar_z0, bar_z0 + e)
 
     y_hub0, y_pul0 = lay["y_hub0"], lay["y_pul0"]
-    # printed plate-down: plate | flange (fills the axial gap, wider than the pulley, keeps the
-    # belt on) | pulley. Plate must cover the flange or the flange overhangs.
+    # hub = BLOCK, HUB_DEPTH deep along +Y, with the arm tube in a channel through it.
+    # Printed with its +Y face on the bed: block | flange (fills the axial gap, wider than the
+    # pulley, keeps the belt on) | pulley. Channel has a 45 deg roof (print up = -Y).
     fl = P.pitch_d(P.ARM_TEETH) + 4
-    hub = box(-40, fl / 2 + 2, y_hub0, y_hub0 + P.HUB_T, bar_z0, cz + fl / 2 + 2)
+    ty, tz = P.ARM_Y - e / 2 + to + 0.05, bar_z0 + e - to - 0.05
+    hx1 = fl / 2 + 2
+    hub = box(-40, hx1, y_hub0, y_hub0 + P.HUB_DEPTH, bar_z0 - P.HUB_BELOW, cz + fl / 2 + 2)
     hub = hub.fuse(cyl(fl, V(0, y_hub0 - P.AXIAL_GAP - 0.01, cz), YAX, P.AXIAL_GAP + 0.02))
     hub = hub.fuse(moved(z_to_y(pulley(P.ARM_TEETH, P.PULLEY_W, P.SHAFT_D)), V(0, y_pul0, cz)))
-    m["hub"] = hub.removeSplitter().cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, 30))
+    hub = hub.removeSplitter().cut(teardrop_x(P.EMT_OD + 0.3, ty, tz, -41, hx1 + 42))
+    hub = hub.cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, P.HUB_DEPTH + P.AXIAL_GAP + P.PULLEY_W + 2))
+    m["hub"] = topo(hub.removeSplitter(), "hub_topo.json")
 
     # projector IN ITS STAND, rolled 90 deg: base disc faces -Y, yoke arms above/below the
     # cylinder, swivel axis along Z through the cylinder's mid-length. Lens on the optical axis.
@@ -199,7 +217,7 @@ def moving_parts(lay):
     for x0, x1 in ((P.WD + 5, xc - P.PROJ_YOKE_W / 2 - 2), (xc + P.PROJ_YOKE_W / 2 + 2, P.WD + P.PROJ_L - 5)):
         clamp = clamp.fuse(box(x0, x1, axis_y - R - 6, axis_y + R + 6, ftop - 0.01, cz - R / 3))
     clamp = clamp.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, axis_y, cz), V(1, 0, 0), P.PROJ_L + 2))
-    m["clamp"] = topo(clamp.removeSplitter())
+    m["clamp"] = topo(clamp.removeSplitter(), "clamp_topo.json")
     lens = V(P.WD, 0, cz)
     m["closeup_ring"] = ring(P.CLOSEUP_OD, P.CLOSEUP_OD - 8, V(P.WD - P.CLOSEUP_T, 0, lens.z),
                              V(1, 0, 0), P.CLOSEUP_T)
@@ -240,29 +258,36 @@ def cones(opt, theta):
             "camera_cone": pose(pyramid(opt["cam"], tgt), theta)}
 
 
-def topo(clamp):
-    """Apply topopt.py's result if clamp_topo.json exists (SL_TOPO=0 disables): its 2-D outline,
-    extruded straight up (walls stay vertical -> still support-free), intersected with the clamp."""
+def topo(shape, fname):
+    """Apply a topopt.py result if cad/<fname> exists (SL_TOPO=0 disables): its 2-D outline,
+    extruded along the part's PRINT axis (walls stay vertical in print -> still support-free),
+    intersected with the solid part."""
     import json
-    path = os.path.join(HERE, "clamp_topo.json")
+    path = os.path.join(HERE, fname)
     if os.environ.get("SL_TOPO", "1") == "0" or not os.path.exists(path):
-        return clamp
+        return shape
     t = json.load(open(path))
-    z0, z1 = t["z"][0] - 1, t["z"][1] + 1
+    ax = t.get("axis", "z")
+    a0, a1 = t.get("extrude", t.get("z"))
+    a0, a1 = a0 - 1, a1 + 1
+
+    def pt(u, v, w):              # (in-plane u, v, along-axis w) -> head frame
+        return {"z": V(u, v, w), "y": V(u, w, v)}[ax]
+    step = {"z": V(0, 0, a1 - a0), "y": V(0, a1 - a0, 0)}[ax]
     region = None
     for d in sorted({p["depth"] for p in t["polygons"]}):
         prisms = []
         for p in t["polygons"]:
             if p["depth"] != d:
                 continue
-            pts = [V(x, y, z0) for x, y in p["pts"]]
-            prisms.append(Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(V(0, 0, z1 - z0)))
+            pts = [pt(u, v, a0) for u, v in p["pts"]]
+            prisms.append(Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(step))
         layer = prisms[0].fuse(prisms[1:]) if len(prisms) > 1 else prisms[0]
         if d % 2 == 0:
             region = layer if region is None else region.fuse(layer)
         else:
             region = region.cut(layer)
-    return clamp.common(region).removeSplitter()
+    return shape.common(region).removeSplitter()
 
 
 def pose(s, theta):
@@ -374,6 +399,8 @@ def main():
             return P.PROJ_MASS
         if name == "camera":
             return P.CAM_MASS
+        if name == "arm_tube":
+            return s.BoundBox.XLength / 1000 * P.EMT_KG_M
         if name in ("arm_bar", "cross_bar"):
             return max(s.BoundBox.XLength, s.BoundBox.YLength) / 1000 * P.EXT_KG_M
         return s.Volume * P.PETG_DENS * P.INFILL
@@ -393,6 +420,36 @@ def main():
         f"{'OK' if margin >= 2 else 'FAIL (<2x)'}")
     if margin < 2:
         fails.append("torque margin < 2x")
+
+    # loads the hub carries (everything moving except the hub), for topopt.py --part hub
+    import json
+    rest = {k: v for k, v in masses.items() if k != "hub"}
+    mr = sum(rest.values())
+    com = [sum(rest[k] * getattr(moving[k].Solids[0].CenterOfMass, a) for k in rest) / mr for a in "xyz"]
+    json.dump({"mass_kg": mr, "com": com}, open(os.path.join(HERE, "hub_loads.json"), "w"), indent=1)
+
+    # 7 -- arm stiffness: head roll change THETA 0 -> 90. The head's CG is beside the arm (Y), so
+    # gravity twists the arm at 0 and bends it sideways at 90; same world-X moment, different
+    # stiffness. Free length = hub plate edge -> clamp floor.
+    head = {k: v for k, v in masses.items() if k not in ("hub", "arm_tube")}
+    mh = sum(head.values())
+    cgy = sum(head[k] * moving[k].Solids[0].CenterOfMass.y for k in head) / mh
+    ty = moving["arm_tube"].BoundBox.Center.y
+    Tq = mh * 9.81 * abs(cgy - ty)
+    Lf = (P.WD + 5) - moving["hub"].BoundBox.XMax
+    ro = P.EMT_OD / 2
+    Jt = math.pi / 2 * (ro ** 4 - (ro - P.EMT_WALL) ** 4)
+    def roll(GJ, EI):
+        return abs(Tq * Lf / GJ - Tq * Lf / EI)
+    r_emt = roll(P.STEEL_G * Jt, P.STEEL_E * Jt / 2)
+    r_ext = roll(P.ALU_G * P.EXT_J, P.ALU_E * P.EXT_I)
+    edge = P.PART_D / 2
+    ok7 = r_emt * edge * 1e3 <= P.ARM_POSE_MAX
+    say(f"[7] arm roll change 0->90 deg: {r_emt * 1e3:.3f} mrad = {r_emt * edge * 1e3:.1f} um at the part edge "
+        f"(max {P.ARM_POSE_MAX:g}) {'OK' if ok7 else 'FAIL'}   [2020 would be {r_ext * edge * 1e3:.0f} um]")
+    say(f"    head {mh:.2f} kg, CG {abs(cgy - ty):.0f} mm beside the arm -> {Tq / 1000:.2f} N.m, free length {Lf:.0f} mm")
+    if not ok7:
+        fails.append("arm roll change")
 
     # 6 -- printable without supports, in the PRINT orientation
     lim = -math.cos(math.radians(P.OVERHANG_MAX)) - 0.01
