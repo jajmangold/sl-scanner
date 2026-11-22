@@ -9,6 +9,10 @@ Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 - [hw] Ceiling scan, Miracast 1280x720, exp 1600 gain 256, settle 0.3: 52 frames in 61 s, Gray code 0 outliers >2 px,
   local phase residual 0.29 px x / 0.30 px y rms (dim, defocused, 2x gain). Ceiling crease shows as a step.
 - [fix] Miracast monitor defaults 800x600; set 1280x720 via ChangeDisplaySettingsEx.
+- [fix] decode.py: Gray bits finer than period/2 dropped (blur out first), fringe picked from the 8 px cell centre,
+  + fringe-modulation gate. Room scan valid 2.1% -> 17.6% (of 22.6% lit), ceiling 24 -> 32%. Selftest unchanged 0.027 px.
+- [ref] Camera lens (Luckfox wiki/Waveshare): 3.95 mm F2.0, HFOV 84 / VFOV 44, distortion <33%. ~1630 px focal at centre.
+- [decision] Self-cal from one scan FAILS (room dominated by wall plane -> F ill-posed, focals run to bounds). Need real calibration.
 
 ## 2026-11-21
 - [decision] Purpose = metrology for the WEN 33013 (X2D) mill: QA coupons + reverse-engineering removed parts. Agent loop edits wen33013.toml compensation only.
