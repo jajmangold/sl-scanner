@@ -577,6 +577,9 @@ def main():
     # STLs of the printed parts, already in print orientation, bed at z=0
     sdir = os.path.join(HERE, "stl")
     os.makedirs(sdir, exist_ok=True)
+    for old in os.listdir(sdir):            # no stale STLs of parts that are gone
+        if old.endswith(".stl") and old[:-4] not in P.PRINTED:
+            os.remove(os.path.join(sdir, old))
     allparts = dict(fixed, **moving)
     for name, rot in P.PRINTED.items():
         s = allparts[name].copy()
