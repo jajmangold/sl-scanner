@@ -2,6 +2,13 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (all conduit)
+- [decision] No 2020 left. Base rails + crosses, tower, outrigger, head cross bar -> 1/2" EMT (Josh's call).
+- [code] Base: rails along X, crosses stacked ON them (round tubes can't share a level at a corner), deck on the
+  crosses. Outrigger at cross level, sits on the -Y rail; tower stands on it, against the arm-mount spacer.
+  Joints = printed clamps, NOT modelled yet. Frame bottom -90 -> -106 (stacking).
+- [hw] build PASS: 1.20 kg, 2.4x torque, arm roll 3.5 um. Envelope X428 x Y357 x Z452.
+
 ## 2026-11-22 (pivot bearings)
 - [hw] Josh has KFL08 + KP08 units and skate bearings (608). Dims: KFL08 Simply Bearings table (48x27, bolts 36,
   depth 12.5, flange 4, M4); KP08 Handson datasheet (L55 J42 A13 H15 H2 29, M4).

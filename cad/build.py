@@ -101,14 +101,19 @@ def pyramid(apex, corners):
 def fixed_parts():
     f = {}
     e = P.EXT
-    bz0, bz1 = P.BASE_Z - e, P.BASE_Z
+    bz1 = P.BASE_Z                         # deck underside
     ry = P.BASE_RAIL_Y
+    # base = 1/2" EMT. Rails along X, crosses along Y stacked ON the rails (tubes can't share a
+    # level at a corner), deck on the crosses. Joints = printed clamps (not modelled).
+    r, gp = P.EMT_OD / 2, 0.05
+    zc2 = P.BASE_Z - r - gp               # cross tubes (+ outrigger), top = deck underside
+    zr = zc2 - P.EMT_OD - gp              # rails under them
     for s in (-1, 1):
-        f[f"base_rail_{'pn'[s > 0]}"] = box(-P.BASE_X + e / 2, P.BASE_X - e / 2,
-                                            s * ry - e / 2, s * ry + e / 2, bz0, bz1)
-        f[f"base_cross_{'pn'[s > 0]}"] = box(s * P.BASE_X - e / 2, s * P.BASE_X + e / 2,
-                                             -ry - e / 2, ry + e / 2, bz0, bz1)
-    f["deck"] = box(-P.BASE_X + e / 2, P.BASE_X - e / 2, -ry - e / 2, ry + e / 2, bz1, bz1 + 6)
+        f[f"base_rail_{'pn'[s > 0]}"] = cyl(P.EMT_OD, V(-P.BASE_X - r, s * ry, zr), V(1, 0, 0),
+                                            2 * (P.BASE_X + r))
+        f[f"base_cross_{'pn'[s > 0]}"] = cyl(P.EMT_OD, V(s * P.BASE_X, -ry - e / 2, zc2), YAX,
+                                             2 * ry + e)
+    f["deck"] = box(-P.BASE_X - r, P.BASE_X + r, -ry - e / 2, ry + e / 2, bz1, bz1 + 6)
 
     # turntable: plate + printed 100T rim + boss, spinning on two 608s in a housing
     rim_z0 = -P.TT_T - P.PULLEY_W - 1
@@ -134,11 +139,13 @@ def fixed_parts():
     y_blk1 = y_pul0 - P.KFL_GAP - P.KFL_FT
     y_blk0 = y_blk1 - P.BLOCK_L
     y_tw1 = y_blk0 - P.KFL_FT
-    y_tw0 = y_tw1 - e
     cz = P.PART_CZ
     tx0 = P.TOWER_X - e / 2
-    f["tower"] = box(tx0, P.TOWER_X + e / 2, y_tw0, y_tw1, bz1, cz + 18)  # stands ON the outrigger
-    f["outrigger"] = box(tx0, P.TOWER_X + e / 2, y_tw0, -ry - e / 2, bz0, bz1)
+    # tower = vertical EMT against the spacer, standing ON the outrigger (EMT at cross level,
+    # running out to sit on the -Y base rail)
+    ytc = y_tw1 - r - gp
+    f["outrigger"] = cyl(P.EMT_OD, V(P.TOWER_X, ytc - r, zc2), YAX, (-ry + r) - (ytc - r))
+    f["tower"] = cyl(P.EMT_OD, V(P.TOWER_X, ytc, zc2 + r + gp), V(0, 0, 1), cz + 18 - (zc2 + r + gp))
 
     am = math.radians(P.ARM_MOTOR_ANGLE)
     ax_, az_ = P.ARM_CD * math.cos(am), cz + P.ARM_CD * math.sin(am)
@@ -185,7 +192,8 @@ def moving_parts(lay):
     to = P.EMT_OD / 2
     m["arm_tube"] = cyl(P.EMT_OD, V(-40, P.ARM_Y - e / 2 + to + 0.05, bar_z0 + e - to - 0.05),
                         V(1, 0, 0), c - e / 2 + 40)
-    m["cross_bar"] = box(c - e / 2, c + e / 2, P.ARM_Y - e / 2, P.BASELINE + 25, bar_z0, bar_z0 + e)
+    m["cross_tube"] = cyl(P.EMT_OD, V(c, P.ARM_Y - e / 2, bar_z0 + e - P.EMT_OD / 2 - 0.05), YAX,
+                          P.BASELINE + 25 - (P.ARM_Y - e / 2))
 
     y_hub0, y_pul0 = lay["y_hub0"], lay["y_pul0"]
     # hub = BLOCK, HUB_DEPTH deep along +Y, with the arm tube in a channel through it.
@@ -415,8 +423,8 @@ def main():
             return P.CAM_MASS
         if name == "arm_tube":
             return s.BoundBox.XLength / 1000 * P.EMT_KG_M
-        if name in ("arm_bar", "cross_bar"):
-            return max(s.BoundBox.XLength, s.BoundBox.YLength) / 1000 * P.EXT_KG_M
+        if name == "cross_tube":
+            return s.BoundBox.YLength / 1000 * P.EMT_KG_M
         return s.Volume * P.PETG_DENS * P.INFILL
     masses = {k: mass(k, s) for k, s in moving.items()}
     tot = sum(masses.values())

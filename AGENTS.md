@@ -90,7 +90,8 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 - `python render.py <port> files...` = host-side, renders through a FreeCAD GUI. Never push it into FreeCAD.
 - Layout: turntable (NEMA17, 1:5 GT2) + arm pivoting about a Y line through the part centre
   (S57B, 1:5 GT2). Head = projector IN its stand, rolled 90 (base -> side plate, -Y), clamp grips base + cylinder;
-  camera on a bracket off the clamp floor. Arm = 1/2" EMT through a 36 mm hub block, 2020 crossbar. Image is portrait (110 across). No Z rail.
+  camera on a bracket off the clamp floor. ALL structure = 1/2" EMT (no 2020): arm through a 36 mm hub block,
+  head cross tube, base rails + crosses (stacked), tower + outrigger. Arm pivot on 2x KFL08, 56 mm apart. Image is portrait (110 across). No Z rail.
 - Before printing ANYTHING: measure every ASSUMED in params.py. WD + FOV_W set the whole head.
 
 ## RUN

@@ -15,8 +15,8 @@ from PIL import Image
 socket.setdefaulttimeout(60)
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLORS = {  # label prefix -> RGB 0..1
-    "base_": (0.55, 0.57, 0.60), "deck": (0.80, 0.80, 0.75), "tower": (0.55, 0.57, 0.60),
-    "outrigger": (0.55, 0.57, 0.60), "arm_bar": (0.55, 0.57, 0.60), "arm_tube": (0.75, 0.75, 0.78), "cross_bar": (0.55, 0.57, 0.60),
+    "base_": (0.75, 0.75, 0.78), "deck": (0.80, 0.80, 0.75), "tower": (0.75, 0.75, 0.78),
+    "outrigger": (0.75, 0.75, 0.78), "arm_bar": (0.55, 0.57, 0.60), "arm_tube": (0.75, 0.75, 0.78), "cross_tube": (0.75, 0.75, 0.78),
     "turntable": (0.20, 0.45, 0.85), "tt_": (0.15, 0.15, 0.15), "kfl08": (0.80, 0.80, 0.82), "arm_motor": (0.15, 0.15, 0.15),
     "arm_mount": (0.95, 0.55, 0.10), "hub": (0.95, 0.55, 0.10), "saddle": (0.95, 0.55, 0.10), "clamp": (0.95, 0.55, 0.10),
     "cam_bracket": (0.95, 0.55, 0.10), "closeup": (0.10, 0.10, 0.10),
