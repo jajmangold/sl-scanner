@@ -20,30 +20,40 @@ PART_H = 80.0      # SPEC  envelope height
 PART_CZ = PART_H / 2   # DERIVED  pivot axis height = envelope centre
 
 # --- optics ----------------------------------------------------------------
-WD = 150.0         # ASSUMED  projector front face -> part centre. Set by the
-                   #          close-up lens: measure lens-to-sharp-image distance.
-FOV_W = 120.0      # ASSUMED  projected image width at WD. Measure with a ruler.
-PROJ_RES = (1280, 720)          # VENDOR  native 720p (listing)
-FOV_H = FOV_W * PROJ_RES[1] / PROJ_RES[0]   # DERIVED
+# Projector = HY300 Ultra (sold as Xorytin, Magcubic, ...). Throw 0.80 D:W,
+# smallest image 40" diag (ProjectorCentral, Magcubic HY300 Ultra).
+PROJ_RES = (1280, 720)          # VENDOR  native 720p
+PROJ_THROW = 0.80               # VENDOR  distance / image width. MEASURE: wide for a projector
+PROJ_DMIN = 40 * 25.4 * 16 / math.hypot(16, 9) * PROJ_THROW   # DERIVED ~708 mm, closest bare focus
+CLOSEUP_DIOPT = 5.0  # SPEC  Vivitar 52 mm set: +4 and +1 stacked
+# close-up lens on the projector lens: focus moves in, field angle kept
+WD = 1000.0 / (CLOSEUP_DIOPT + 1000.0 / PROJ_DMIN)   # DERIVED ~156 mm lens -> part centre
+FOV_W = WD / PROJ_THROW                               # DERIVED ~195 mm
+FOV_H = FOV_W * PROJ_RES[1] / PROJ_RES[0]             # DERIVED ~110 mm
 BASELINE = 75.0    # SPEC  camera offset from projector axis, along Y.
-                   #       atan(75/150) = 26.6 deg triangulation angle.
+                   #       atan(75/156) = 26 deg triangulation angle.
 
-# --- projector (Xorytin mini, 0.88 lb) ------------------------------------
-PROJ_W = 90.0      # ASSUMED  across Y
-PROJ_H = 100.0     # ASSUMED  "up" in the head frame
-PROJ_D = 120.0     # ASSUMED  along the view axis, lens face to back
-PROJ_LENS_DZ = 0.0  # ASSUMED  lens centre above body centre
-PROJ_MASS = 0.40   # VENDOR   0.88 lb
-CLOSEUP_OD = 52.0  # VENDOR   49 mm filter thread -> ~52 OD ring
-CLOSEUP_T = 10.0   # ASSUMED  holder + lens stack in front of the face
+# --- projector body: a cylinder that swivels in a U stand (stand removed, cradled)
+PROJ_DIA = 90.0    # ASSUMED  listing gives 94.8 x 177 x 94.8 with the stand. MEASURE
+PROJ_L = 150.0     # ASSUMED  front face to back. MEASURE
+PROJ_LENS_DZ = 12.0  # ASSUMED  lens centre above the cylinder axis (photo: lens is off-centre). MEASURE
+PROJ_MASS = 0.55   # VENDOR   0.88 lb (Amazon) .. 1.2 lb (ProjectorCentral) - took the heavier
+PROJ_BELOW = PROJ_LENS_DZ + PROJ_DIA / 2   # DERIVED  optical axis -> body bottom
+CLOSEUP_OD = 56.0  # VENDOR   52 mm filter thread -> ~56 OD ring
+CLOSEUP_T = 12.0   # ASSUMED  holder + two-filter stack in front of the face
 
-# --- camera (SC3336 module + Luckfox Pico Ultra) --------------------------
-CAM_PCB = (38.0, 38.0, 1.6)   # ASSUMED  sensor board W x H x T
-CAM_BARREL_D = 14.0           # ASSUMED  M12 lens barrel
-CAM_BARREL_L = 18.0           # ASSUMED
-LF_BOARD = (50.0, 40.0, 10.0)  # ASSUMED  Luckfox W x H x thickness incl. parts
+# --- camera: Luckfox SC3336 3MP Camera (B), Luckfox drawing 24/7/2 ---------
+CAM_PCB = (25.0, 24.0, 1.2)   # VENDOR  W x H x T
+CAM_HOLES = (21.0, 13.5)      # VENDOR  4 corner holes, centre spacing
+CAM_BARREL_D = 14.0           # VENDOR
+CAM_STACK_L = 23.95           # VENDOR  lens front -> PCB back
+CAM_LENS_DZ = 4.0             # DERIVED from the drawing (scaled): lens axis above PCB centre,
+                              #         away from the FPC connector edge. Check on the part.
+CAM_HFOV = 84.0               # VENDOR  Luckfox wiki. 3.95 mm, F2.0, focus 10 cm .. inf
+LF_BOARD = (50.0, 50.0, 17.0)  # VENDOR 50 x 50 (R2 corners); 17 thickness ASSUMED (RJ45 + headers)
+LF_HOLES = 45.1               # VENDOR  4 holes, square, centre spacing
 CAM_SETBACK = 5.0             # SPEC  camera lens front sits this far behind the projector face
-CAM_MASS = 0.06               # ASSUMED  camera + Luckfox + cable
+CAM_MASS = 0.07               # ASSUMED  camera 12 g (VENDOR) + Luckfox + cable
 
 # --- extrusion / hardware ---------------------------------------------------
 EXT = 20.0         # VENDOR  2020 V-slot
@@ -68,8 +78,8 @@ TT_BELT_TEETH = 150   # SPEC  300 mm closed loop - a stock length. 280 put the
                       #       motor pulley under the plate edge (caught by check 2).
 TT_MOTOR_ANGLE = 150.0  # SPEC  deg, where the motor sits around the axis (away from the head)
 
-# arm: S57B (NEMA23 closed loop), 20T -> printed 80T on the hub = 1:4
-ARM_TEETH = 80
+# arm: S57B (NEMA23 closed loop), 20T -> printed 100T on the hub = 1:5
+ARM_TEETH = 100   # 1:5 - at 1:4 the 0.55 kg projector left 1.8x (FAIL)
 ARM_MOTOR_TEETH = 20
 ARM_BELT_TEETH = 120  # SPEC  240 mm closed loop
 ARM_MOTOR_ANGLE = -60.0  # SPEC  deg from +X in the XZ plane, about the pivot (down-forward)
@@ -85,7 +95,7 @@ HUB_T = 6.0        # SPEC  hub plate thickness
 AXIAL_GAP = 4.0    # SPEC  between rotating and fixed layers along Y.
                    #       Also hub plate <-> arm motor pulley face (was 1 mm, caught by the sweep).
 BLOCK_L = 26.0     # SPEC  bearing block length along Y (two 608s + 12 mm between)
-ARM_DROP = PROJ_H / 2 + 8.0 + EXT  # DERIVED  arm bar sits this far "below" the optical axis
+ARM_DROP = PROJ_BELOW + 8.0 + EXT  # DERIVED  arm bar sits this far "below" the optical axis
 SADDLE_T = 8.0     # SPEC
 BASE_Z = -70.0     # SPEC  top of the base frame
 BASE_RAIL_Y = 60.0  # SPEC  base rails at +/- this

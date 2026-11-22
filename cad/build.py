@@ -139,7 +139,7 @@ def moving_parts(lay):
     """Built looking along -X (THETA = 0). pose() swings them about the pivot."""
     m, light = {}, {}
     e, cz = P.EXT, P.PART_CZ
-    c = P.WD + P.PROJ_D / 2                      # crossbar under the projector's middle
+    c = P.WD + P.PROJ_L / 2                      # crossbar under the projector's middle
     bar_z0 = cz - P.ARM_DROP
     m["arm_bar"] = box(-40, c - e / 2, P.ARM_Y - e / 2, P.ARM_Y + e / 2, bar_z0, bar_z0 + e)
     m["cross_bar"] = box(c - e / 2, c + e / 2, P.ARM_Y - e / 2, P.BASELINE + 25, bar_z0, bar_z0 + e)
@@ -150,30 +150,41 @@ def moving_parts(lay):
     hub = hub.fuse(moved(z_to_y(pulley(P.ARM_TEETH, P.PULLEY_W, P.SHAFT_D)), V(0, y_pul0, cz)))
     m["hub"] = hub.removeSplitter().cut(cyl(P.SHAFT_D, V(0, y_pul0 - 1, cz), YAX, 30))
 
-    pz0 = cz - P.PROJ_H / 2
-    m["saddle"] = box(P.WD + 5, P.WD + P.PROJ_D - 5, -P.PROJ_W / 2 - 8, P.BASELINE + 22,
-                      pz0 - P.SADDLE_T, pz0)
-    m["projector"] = box(P.WD, P.WD + P.PROJ_D, -P.PROJ_W / 2, P.PROJ_W / 2, pz0, pz0 + P.PROJ_H)
-    lens = V(P.WD, 0, cz + P.PROJ_LENS_DZ)
+    # projector: cylinder lying along +X, lens (off its axis) on the optical axis
+    pz0 = cz - P.PROJ_BELOW                       # body bottom
+    axis_z = cz - P.PROJ_LENS_DZ
+    body = cyl(P.PROJ_DIA, V(P.WD, 0, axis_z), V(1, 0, 0), P.PROJ_L)
+    # saddle = plate + cradle that wraps the lower third of the cylinder
+    sad = box(P.WD + 5, P.WD + P.PROJ_L - 5, -P.PROJ_DIA / 2 - 8, P.BASELINE + 22,
+              pz0 - P.SADDLE_T, pz0)
+    sad = sad.fuse(box(P.WD + 15, P.WD + P.PROJ_L - 15, -P.PROJ_DIA / 2 - 6, P.PROJ_DIA / 2 + 6,
+                       pz0 - 0.01, axis_z - P.PROJ_DIA / 6))
+    m["saddle"] = sad.cut(cyl(P.PROJ_DIA + 0.4, V(P.WD - 1, 0, axis_z), V(1, 0, 0), P.PROJ_L + 2)
+                          ).removeSplitter()
+    m["projector"] = body
+    lens = V(P.WD, 0, cz)
     m["closeup_ring"] = ring(P.CLOSEUP_OD, P.CLOSEUP_OD - 8, V(P.WD - P.CLOSEUP_T, 0, lens.z),
                              V(1, 0, 0), P.CLOSEUP_T)
 
     # camera: built looking along -X with its lens front at the origin, then
     # placed and yawed so its axis passes through the part centre
-    bl = P.CAM_BARREL_L
     pw, ph, pt = P.CAM_PCB
+    bl = P.CAM_STACK_L - pt
     lw, lh, lt = P.LF_BOARD
+    dz = P.CAM_LENS_DZ                    # boards sit below the lens axis
     cam = cyl(P.CAM_BARREL_D, V(0, 0, 0), V(1, 0, 0), bl)
-    cam = cam.fuse(box(bl, bl + pt, -pw / 2, pw / 2, -ph / 2, ph / 2))
-    cam = cam.fuse(box(bl + pt + 2, bl + pt + 2 + lt, -lw / 2, lw / 2, -lh / 2, lh / 2))
-    cam = cam.fuse(box(bl + pt, bl + pt + 2, -5, 5, -5, 5))      # stand-off between boards
+    cam = cam.fuse(box(bl, bl + pt, -pw / 2, pw / 2, -ph / 2 - dz, ph / 2 - dz))
+    cam = cam.fuse(box(bl + pt + 2, bl + pt + 2 + lt, -lw / 2, lw / 2, -lh / 2 - dz, lh / 2 - dz))
+    cam = cam.fuse(box(bl + pt, bl + pt + 2, -5, 5, -5 - dz, 5 - dz))   # stand-off between boards
     cam_pos = V(P.WD + P.CAM_SETBACK, P.BASELINE, cz)
     yaw = math.degrees(math.atan2(P.BASELINE, P.WD + P.CAM_SETBACK))
     cam = moved(cam.removeSplitter(), cam_pos)
     cam.rotate(cam_pos, V(0, 0, 1), yaw)
     m["camera"] = cam
     bx0 = cam_pos.x + bl - 2
-    m["cam_bracket"] = box(bx0, bx0 + 18, P.BASELINE - 12, P.BASELINE + 12, pz0, cz - 26)
+    # bracket from the saddle plate up to just under the lower of the two boards
+    top = cz - dz - max(ph, lh) / 2 - 2
+    m["cam_bracket"] = box(bx0, bx0 + 18, P.BASELINE - 12, P.BASELINE + 12, pz0, top)
 
     tgt = [V(0, sy * P.FOV_W / 2, cz + sz * P.FOV_H / 2)
            for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]

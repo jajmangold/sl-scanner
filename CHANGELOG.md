@@ -2,6 +2,18 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-21 (real dimensions)
+- [ref] Camera: Luckfox drawing "SC3336 3MP Camera (B)" - PCB 25x24x1.2, holes 21 x 13.5, lens d14,
+  lens front -> PCB back 23.95, focus 10 cm..inf, 12 g. Lens axis ~4 mm off PCB centre (scaled from drawing).
+- [ref] Luckfox Pico Ultra: 50x50, R2 corners, 4 holes on a 45.10 square (Waveshare outline drawing). Height not given.
+- [ref] Projector = HY300 Ultra clone: CYLINDER on a U swivel stand, lens off-centre. 94.8x177x94.8 incl stand,
+  0.4..0.54 kg, throw 0.80 D:W, smallest image 40" (~0.71 m). Sources disagree - measure.
+- [decision] Throw 0.80 is wide: +4 alone -> ~185 mm / 230 mm image. Stack +4 +1 = +5 -> WD 156, FOV 195x110,
+  152 um projector px. (Old advice "+4 -> 120 wide" assumed throw ~1.25.) +10 -> ~88 mm / 110 mm for coupons.
+- [code] params: WD/FOV now DERIVED from throw + diopters. Projector modelled as cradled cylinder.
+- [fix] Heavier projector -> arm torque 1.8x FAIL at 1:4. Hub pulley 80T -> 100T (1:5): 2.3x, all checks PASS.
+  Envelope over sweep now X430 x Y354 x Z436.
+
 ## 2026-11-21 (calibration)
 - [code] calibrate.py (capture/solve), triangulate.py, calibtest.py. scan.py loop -> capture() for reuse.
 - [hw] Synthetic, 15 poses: cam f 0.008 %, proj f 0.04 %, proj c 0.2 px, R 0.06 deg, T 0.08 mm.
