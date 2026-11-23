@@ -1,0 +1,9 @@
+service scanner_net /system/bin/sh /system/etc/scanner-net.sh
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start scanner_net

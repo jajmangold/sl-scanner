@@ -51,13 +51,45 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 - Comes up 800x600. Force 1280x720 with win32api.ChangeDisplaySettingsEx on the
   "Miracast display port driver" device. Mode list: 640x480..1280x720.
 - `--settle 0.3`. 0.05 s showed stale frames at 720p.
-- No open ports on the projector (no adb). Miracast is the only network path.
+- Miracast receiver ON the projector = com.bozee.usbdisplay ("Screen Cast" tile). Not the Softwinner one.
+
+## PROJECTOR (HY300 Ultra, verified 2026-11-22)
+- 192.168.68.85 (MAC 20:90:b0:04:b3:a8). Allwinner H723, 1 GB, Android 14 userdebug, 32-bit userland.
+  Old note ".54, no open ports" was WRONG: .54 = c8:2e:18 = an Espressif/ESP32.
+- adb over wifi, port 5555, NO auth prompt, shell = ROOT. adb = C:\Users\Josh\platform-tools\adb.exe.
+- Setup = `board/hy300-prep.sh` (header says how). Re-run after factory reset / firmware update.
+  Does: keystone identity, PQ neutral, never sleep, bloat disabled. Originals in board/hy300-backup-20261122/ (gitignored, has device secrets).
+- Keystone: HWC applies `persist.vendor.hwc.keystone.debug` at boot. Must be 0,0,0,0,0,0,0,0 or every pattern is resampled.
+- PQ: /data/vendor/tvconfig/pqcontrol_custom_setting.xml, read by tvserver at boot. Shipped in VIVID:
+  dci=3 (dynamic contrast, kills phase), tnr=2 (temporal NR, blends frames), sharpness 60. Now mode custom, all off.
+- NEVER disable com.jm.jmlauncher: framework starts HOME.JM -> it -> eusfu launcher. Without it: stuck on FallbackHome.
+- Bootloader unlocked, SELinux permissive. dm-verity DISABLED, /system RW via overlayfs (writes live in /mnt/scratch).
+  Undo everything on /system: `adb enable-verity` + reboot. Boot partitions (slot _a) dumped in backup/partitions.
+- Phone-home blocked: hosts (jiumaoos, v8ying) + `board/hy300/scanner.rc` -> scanner-net.sh (iptables REJECT on
+  hardcoded IPs) at boot. NOT blocked: remote.usbdisplay.cn = Bozee/Miracast, may licence-check.
+- Bloat APKs deleted from /system + uninstalled (fb, shellservice, Update, appstore, clearmemory, ...).
+- After factory reset: hy300-prep.sh. After OTA/enable-verity: also disable-verity, remount, push board/hy300/*.
+- Wifi adb = anyone on the LAN gets root on it. Known, accepted for the scanner.
+
+## PROJECTOR LINK = ADB (verified 2026-11-22). Miracast/HDMI = fallback only.
+- `--monitor adb` (or `adb:<ip:port>`, or env SL_PROJECTOR). No Win+K, no H.264, native 1280x720.
+- `board/slproj/SlProj.java` runs on the HY300 via app_process (root, no APK): own SurfaceControl layer,
+  layer stack 0, z MAX, software blit 1:1. stdin `g <file>` -> `ok <ms>`. Exits -> launcher back.
+- Patterns pushed once as raw grey `<sha1>.gray` to /data/local/tmp/slproj/p, cached across runs.
+- Verified: all 52 scan patterns pixel-exact by screencap (incl. phase levels). ~55 ms/frame round trip.
+  Luckfox sees 100% of a black->white step with settle 0 + skip 0 (grab startup ~0.4 s covers it). `--settle 0`.
+- Build: `sh board/slproj/build.sh` -> slproj.dex (committed, 5 KB). Needs ~/tools: jdk17, build-tools-34 (d8),
+  android-34/android.jar. setLayerStack is hidden -> reflection.
+- NEVER `stop` / stop surfaceflinger on the HY300: wifi dies with system_server, box reboots.
+  fb0 is NOT scanned out (tested: no change live, dark with SF stopped).
+- Stock image viewer (softwinner imageParser) also pixel-exact but ~1 s/frame (singleTask, needs am start -S). Rejected.
 
 ## LAYOUT
 - `board/grab.sh` - runs on Luckfox. Lock exposure, grab N raw frames. Manual use.
 - `host/rawio.py` - unpack packed 10-bit, Bayer planes.
 - `host/luckfox.py` - SSH client. setup() kills rkipc + locks exp/gain. grab() streams 1 frame.
 - `host/projector.py` - full-screen window on monitor N. DPI-aware. Run it to list monitors.
+  `AdbProjector` = HY300 over adb. `open_projector("adb"|N)` picks one. scan.py preloads patterns if it can.
 - `host/patterns.py` - Gray code (normal+inverse) + N-step phase, both axes.
 - `host/scan.py` - project + grab every pattern -> scans/<time>/*.npy + meta.json.
 - `host/decode.py` - scan dir -> camera px -> projector px maps (decoded.npz).
@@ -96,6 +128,7 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
 - Before printing ANYTHING: measure every ASSUMED in params.py. WD + FOV_W set the whole head.
 
 ## RUN
-`python host/projector.py` (find N) -> `python host/scan.py --monitor N` -> `python host/decode.py scans/<dir>`
+`python host/scan.py --monitor adb --settle 0` -> `python host/decode.py scans/<dir>`
+(HDMI/Miracast fallback: `python host/projector.py` to find N, then `--monitor N`.)
 Calib once: `python host/calibrate.py capture --monitor N --square S` -> `... solve scans/calib-<t> --square S`
 Then: `python host/triangulate.py scans/<dir> --calib scans/calib-<t>/calib.npz`

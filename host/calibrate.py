@@ -185,12 +185,12 @@ def solve(d, cols, rows, square, min_corners=None, log=print):
 
 def capture_loop(a):
     from luckfox import Luckfox
-    from projector import Projector
+    from projector import open_projector
     from scan import capture
 
     d = a.out or os.path.join("scans", "calib-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(d, exist_ok=True)
-    proj = Projector(a.monitor)
+    proj = open_projector(a.monitor)
     cam = Luckfox()
     print("camera:", cam.setup(a.exposure, a.gain).replace("\n", ", "))
     i = len(pose_dirs(d))
@@ -222,7 +222,7 @@ def main():
         s.add_argument("--rows", type=int, default=6)
         s.add_argument("--square", type=float, required=True, help="mm, measured on the print")
         if name == "capture":
-            s.add_argument("--monitor", type=int, required=True)
+            s.add_argument("--monitor", required=True, help="Windows monitor index, or adb[:ip:port]")
             s.add_argument("--exposure", type=int, default=1600)
             s.add_argument("--gain", type=int, default=256)
             s.add_argument("--settle", type=float, default=0.3)

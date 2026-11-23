@@ -2,6 +2,37 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (adb projector link)
+- [decision] Projector link = adb + on-device helper, not Miracast. Why: no H.264, native px, no Win+K, faster.
+- [hw] fb0 dead end: writes invisible with SF live; stopping SF blanks it, kills wifi, box reboots.
+- [hw] Stock imageParser viewer: pixel-exact (245->246 on one phase level) but 1 s/frame. Rejected.
+- [code] board/slproj: SlProj.java (app_process, SurfaceControl top layer, stdin protocol) + build.sh (javac+d8).
+  Toolchain in ~/tools: Temurin 17.0.21.1, build-tools 34, platform-34-ext7_r03 (sha verified).
+- [code] projector.py AdbProjector + open_projector(); scan/calibrate `--monitor adb`; scan preloads patterns.
+- [hw] All 52 patterns pixel-exact by screencap. 55 ms/frame. Settle 0 + skip 0 already 100% of a B->W step.
+- [hw] First adb scan: 48 s (Miracast 61 s). Valid 44.5%, local resid 0.27 x / 0.20 y px rms
+  vs Miracast scan 17.6%, 0.31 / 0.27 (same metric, 9x9). Different scenes + old PQ/keystone -> not adb alone.
+- [todo] Calibrate over adb.
+
+## 2026-11-22 (projector cleanup)
+- [hw] Projector = 192.168.68.85, HY300 Ultra, H723. adb :5555 open, no auth, root. Old ".54 no ports" = an ESP32.
+- [fix] Keystone was NOT identity: vertical 19/11 baked into HWC. Zeroed incl persist.vendor.hwc.keystone.debug.
+- [fix] PQ was VIVID: DCI 3, TNR 2, SNR 1, sharpen 60, black-ext. All off, mode custom. TNR likely = the stale frames at settle 0.05.
+- [code] board/hy300-prep.sh: re-applies keystone/PQ/no-sleep/debloat. Verified across 3 reboots.
+- [decision] Disabled (not uninstalled): eusfu appstore (silent installer), OTA, clearmemory, HTC screensaver,
+  Netflix wrapper, Office, JMFactory, define.shellservice, dreams, music. Why: RAM, no surprise updates/kills.
+- [fix] Disabling com.jm.jmlauncher stuck boot on FallbackHome (HOME.JM shim). Kept enabled. Needs `pm enable --user 0`.
+- [hw] Miracast receiver = com.bozee.usbdisplay (19 min fullscreen in usage stats). Kept.
+- [todo] Re-scan over Miracast with new PQ; retry --settle 0.05 (TNR gone). Then calibrate.
+- [hw] Already root (adbd uid 0, su, bootloader unlocked/orange, SELinux permissive). Dumped vbmeta*/boot/init_boot/
+  vendor_boot/dtbo _a, hashes match device.
+- [decision] disable-verity + overlayfs remount, not Magisk. Why: enough for firewall + debloat, no brick risk.
+- [code] board/hy300/scanner.rc + scanner-net.sh: iptables REJECT 120.26.86.122, 8.138.18.183, 123.207.77.74 at boot.
+  hosts: jiumaoos.com, v8ying.com. Phone-home traced by tcpdump; all from uid 1000 (can't block per-app).
+- [decision] remote.usbdisplay.cn (47.99.216.236:8092) left open. Why: it's the Miracast app, may licence-check.
+- [hw] Verified after reboot: rules in, deleted apps gone, launcher + Bozee up, keystone 0, PQ neutral, no CN conns.
+- [todo] Josh: test Win+K cast. If fine, consider blocking usbdisplay.cn too and re-test.
+
 ## 2026-11-22 (turntable)
 - [decision] Turntable plate rides on 3 skate bearings (608) under its rim, r 58, at 330/90/210 deg. Why: three
   steel rollers set the plane; a single shaft in printed seats let the part tilt. Angles = 120 apart, symmetric

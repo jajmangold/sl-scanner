@@ -5,6 +5,12 @@ Windows display scaling on the projector output would otherwise resample
 every pattern. Projector-side keystone/sharpness must be OFF for the same reason.
 """
 import ctypes
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+import time
 from ctypes import wintypes
 
 import cv2
@@ -60,6 +66,96 @@ class Projector:
 
     def close(self):
         cv2.destroyWindow(self.NAME)
+
+
+class AdbProjector:
+    """HY300 driven over wifi adb: board/slproj helper draws on its own top layer, 1:1, no compression.
+
+    Patterns are pushed once as raw grey files named by content hash and stay cached on the projector.
+    show() returns once the frame is queued to SurfaceFlinger, + wait_ms for scan-out.
+    """
+    DIR = "/data/local/tmp/slproj"
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    DEX = os.path.join(HERE, "..", "board", "slproj", "slproj.dex")
+
+    def __init__(self, serial=None):
+        self.serial = serial or os.environ.get("SL_PROJECTOR", "192.168.68.85:5555")
+        self.adb_exe = os.environ.get("SL_ADB") or shutil.which("adb") or \
+            os.path.expanduser(r"~\platform-tools\adb.exe")
+        subprocess.run([self.adb_exe, "connect", self.serial], capture_output=True, timeout=10)
+        self.adb("shell", f"mkdir -p {self.DIR}/p")
+        self.adb("push", self.DEX, f"{self.DIR}/slproj.dex")
+        self.remote = set(self.adb("shell", f"ls {self.DIR}/p").split())
+        self.p = subprocess.Popen(
+            [self.adb_exe, "-s", self.serial, "shell", "-T",
+             f"CLASSPATH={self.DIR}/slproj.dex app_process /system/bin SlProj"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        line = self._read()
+        if not line.startswith("ready"):
+            raise RuntimeError(f"slproj did not start: {line}")
+        self.w, self.h = (int(v) for v in line.split()[1:3])
+
+    def adb(self, *a):
+        r = subprocess.run([self.adb_exe, "-s", self.serial, *a], capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise RuntimeError(f"adb {' '.join(a)}: {r.stderr or r.stdout}")
+        return r.stdout
+
+    def _read(self):
+        line = self.p.stdout.readline()
+        if not line:
+            raise RuntimeError("slproj exited")
+        return line.strip()
+
+    def _cmd(self, c):
+        self.p.stdin.write(c + "\n")
+        self.p.stdin.flush()
+        r = self._read()
+        if not r.startswith("ok"):
+            raise RuntimeError(f"slproj {c!r}: {r}")
+
+    def _check(self, img):
+        if img.dtype != np.uint8 or img.ndim != 2 or img.shape != (self.h, self.w):
+            raise ValueError(f"need uint8 grey {(self.h, self.w)}, got {img.dtype} {img.shape}")
+        return hashlib.sha1(img.tobytes()).hexdigest()[:20] + ".gray"
+
+    def preload(self, imgs):
+        """Push every pattern not already on the projector, in one adb push."""
+        todo = {}
+        for img in imgs:
+            k = self._check(img)
+            if k not in self.remote:
+                todo[k] = img
+        if not todo:
+            return
+        with tempfile.TemporaryDirectory() as d:
+            for k, img in todo.items():
+                img.tofile(os.path.join(d, k))
+            self.adb("push", d + "/.", f"{self.DIR}/p/")
+        self.remote |= set(todo)
+
+    def show(self, img, wait_ms=35):
+        k = self._check(img)
+        if k not in self.remote:
+            self.preload([img])
+        self._cmd(f"g {self.DIR}/p/{k}")
+        time.sleep(wait_ms / 1000)  # ~2 vsync at 60 Hz: queued -> on the panel
+
+    def close(self):
+        try:
+            self.p.stdin.write("q\n")
+            self.p.stdin.flush()
+            self.p.wait(timeout=5)
+        except Exception:
+            self.p.kill()
+
+
+def open_projector(spec):
+    """'adb' / 'adb:<ip:port>' -> AdbProjector, else a Windows monitor index -> Projector."""
+    spec = str(spec)
+    if spec.startswith("adb"):
+        return AdbProjector(spec[4:] or None)
+    return Projector(int(spec))
 
 
 if __name__ == "__main__":
