@@ -80,6 +80,9 @@ Miracast WORKS too (verified 2026-11-21, projector = HY300 Ultra Android, Win+K,
   Luckfox sees 100% of a black->white step with settle 0 + skip 0 (grab startup ~0.4 s covers it). `--settle 0`.
 - Build: `sh board/slproj/build.sh` -> slproj.dex (committed, 5 KB). Needs ~/tools: jdk17, build-tools-34 (d8),
   android-34/android.jar. setLayerStack is hidden -> reflection.
+- Lamp: `python host/projector.py lamp off|on` (/sys/class/backlight/tv bl_power 4/0). Android + adb stay up.
+  AdbProjector turns it ON when opened. Reboot = on. Verified: white pattern reads black-frame level with it off.
+  NOT KEYCODE_SLEEP/POWER: real standby drops wifi, only the remote/button wakes it.
 - NEVER `stop` / stop surfaceflinger on the HY300: wifi dies with system_server, box reboots.
   fb0 is NOT scanned out (tested: no change live, dark with SF stopped).
 - Stock image viewer (softwinner imageParser) also pixel-exact but ~1 s/frame (singleTask, needs am start -S). Rejected.

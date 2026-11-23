@@ -83,6 +83,7 @@ class AdbProjector:
         self.adb_exe = os.environ.get("SL_ADB") or shutil.which("adb") or \
             os.path.expanduser(r"~\platform-tools\adb.exe")
         subprocess.run([self.adb_exe, "connect", self.serial], capture_output=True, timeout=10)
+        lamp(True, self.serial, self.adb_exe)   # a scan with the lamp left off = 52 black frames
         self.adb("shell", f"mkdir -p {self.DIR}/p")
         self.adb("push", self.DEX, f"{self.DIR}/slproj.dex")
         self.remote = set(self.adb("shell", f"ls {self.DIR}/p").split())
@@ -141,6 +142,10 @@ class AdbProjector:
         self._cmd(f"g {self.DIR}/p/{k}")
         time.sleep(wait_ms / 1000)  # ~2 vsync at 60 Hz: queued -> on the panel
 
+    def lamp(self, on):
+        """LED lamp on/off via the kernel backlight. Android + wifi + adb stay up. Reset to on by a reboot."""
+        lamp(on, self.serial, self.adb_exe)
+
     def close(self):
         try:
             self.p.stdin.write("q\n")
@@ -148,6 +153,21 @@ class AdbProjector:
             self.p.wait(timeout=5)
         except Exception:
             self.p.kill()
+
+
+def lamp(on, serial=None, adb_exe=None):
+    """HY300 lamp. bl_power 4 = FB_BLANK_POWERDOWN: camera reads black-frame level under a white pattern.
+    Do NOT use KEYCODE_SLEEP/POWER for this - real standby drops wifi and adb can't wake it."""
+    serial = serial or os.environ.get("SL_PROJECTOR", "192.168.68.85:5555")
+    adb_exe = adb_exe or os.environ.get("SL_ADB") or shutil.which("adb") or \
+        os.path.expanduser(r"~\platform-tools\adb.exe")
+    subprocess.run([adb_exe, "connect", serial], capture_output=True, timeout=10)
+    bl = "/sys/class/backlight/tv"
+    cmd = f"echo 0 > {bl}/bl_power; echo 100 > {bl}/brightness" if on else f"echo 4 > {bl}/bl_power"
+    r = subprocess.run([adb_exe, "-s", serial, "shell", cmd + f"; cat {bl}/bl_power"],
+                       capture_output=True, text=True, timeout=10)
+    if r.returncode or r.stdout.strip() != ("0" if on else "4"):
+        raise RuntimeError(f"lamp {'on' if on else 'off'} failed: {r.stdout}{r.stderr}")
 
 
 def open_projector(spec):
@@ -159,5 +179,10 @@ def open_projector(spec):
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "lamp" and sys.argv[2] in ("on", "off"):
+        lamp(sys.argv[2] == "on")   # python host/projector.py lamp off|on
+        print("lamp", sys.argv[2])
+        sys.exit()
     for i, m in enumerate(monitors()):
         print(i, "x=%d y=%d %dx%d" % m[:4], "PRIMARY" if m[4] else "")

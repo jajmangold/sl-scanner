@@ -2,6 +2,12 @@
 
 Newest first. Terse. Tags: [hw] [code] [decision] [fix] [ref] [todo]
 
+## 2026-11-22 (lamp control)
+- [hw] KEYCODE_SLEEP = true standby: wifi off, adb gone, needs remote. Unusable as "lamp off".
+- [hw] /sys/class/backlight/tv (0..100). brightness 0 or bl_power 4 -> white frame = black-frame level on camera
+  (325 -> 103.5). Android stays Awake, adb fine, holds >5 s. Using bl_power 4 (powerdown, not dim).
+- [code] projector.py lamp(on) + `python host/projector.py lamp off|on`. AdbProjector forces lamp on at open.
+
 ## 2026-11-22 (adb projector link)
 - [decision] Projector link = adb + on-device helper, not Miracast. Why: no H.264, native px, no Win+K, faster.
 - [hw] fb0 dead end: writes invisible with SF live; stopping SF blanks it, kills wifi, box reboots.
